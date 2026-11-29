@@ -40,12 +40,12 @@ deploy() {
     --desktop-file "$app/usr/share/applications/korimako.desktop" \
     --icon-file "$app/usr/share/icons/hicolor/256x256/apps/korimako.png" \
     --exclude-library 'libdrm*' --exclude-library 'libgbm*' \
-    --exclude-library 'libEGL*' --exclude-library 'libGL*' "$@" >/dev/null
+    --exclude-library 'libEGL*' --exclude-library 'libGL*' --exclude-library 'libxkbcommon*' "$@" >/dev/null
 }
 deploy
 libdir=$(dirname "$(ldconfig -p | awk '/libasound.so.2 .*x86-64|libasound.so.2 .*AArch64/{print $NF; exit}')")
 for l in libasound.so.2 libharfbuzz.so.0 libfribidi.so.0 libusb-1.0.so.0 libvulkan.so.1 \
-         libwayland-client.so.0 libwayland-cursor.so.0 libwayland-egl.so.1 libgraphite2.so.3; do
+         libwayland-client.so.0 libwayland-cursor.so.0 libwayland-egl.so.1 libgraphite2.so.3 libjack.so.0 libpipewire-0.3.so.0 libcom_err.so.2; do
   [ -e "$app/usr/lib/$l" ] || cp -L "$libdir/$l" "$app/usr/lib/$l"
 done
 deploy --output appimage

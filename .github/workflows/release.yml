@@ -14,7 +14,10 @@ jobs:
         env:
           KORIMAKO_LASTFM_KEY: ${{ secrets.KORIMAKO_LASTFM_KEY }}
           KORIMAKO_LASTFM_SECRET: ${{ secrets.KORIMAKO_LASTFM_SECRET }}
-        run: docker run --rm -e KORIMAKO_LASTFM_KEY -e KORIMAKO_LASTFM_SECRET -e CARGO_TARGET_DIR=/build -v "$PWD":/src -w /src debian:12 packaging/appimage.sh
+        run: |
+          [ -n "$KORIMAKO_LASTFM_KEY" ] && [ -n "$KORIMAKO_LASTFM_SECRET" ] || { echo "set the KORIMAKO_LASTFM_KEY and KORIMAKO_LASTFM_SECRET secrets"; exit 1; }
+          docker run --rm -e KORIMAKO_LASTFM_KEY -e KORIMAKO_LASTFM_SECRET -e CARGO_TARGET_DIR=/build -v "$PWD":/src -w /src debian:12 packaging/appimage.sh
+          sudo chown -R "$(id -u):$(id -g)" dist
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}

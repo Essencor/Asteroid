@@ -48,6 +48,9 @@ impl Player {
                     i.set_option("idle", "yes")?;
                     i.set_option("gapless-audio", "weak")?;
                     i.set_option("volume", volume)?;
+                    if std::env::var_os("APPIMAGE").is_some() {
+                        i.set_option("ao", "pulse,alsa,pipewire")?;
+                    }
                     Ok(())
                 }) {
                     Ok(m) => m,
