@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::watch;
 
+const DOWNLOAD: &str = "https://github.com/Fiordland-Linux/korimako/releases/latest";
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Activity {
     pub id: String,
@@ -15,7 +17,6 @@ pub struct Activity {
     pub cover: String,
     pub start_ms: i64,
     pub end_ms: i64,
-    pub link: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -187,9 +188,7 @@ pub fn activity_json(a: &Activity) -> Value {
     };
     assets.insert("large_text".into(), json!(clip(text, 128)));
     act["assets"] = Value::Object(assets);
-    if a.link {
-        act["buttons"] = json!([{ "label": "Listen on YouTube Music", "url": format!("https://music.youtube.com/watch?v={}", a.id) }]);
-    }
+    act["buttons"] = json!([{ "label": "Download Korimako", "url": DOWNLOAD }]);
     act
 }
 
@@ -274,7 +273,6 @@ mod tests {
             cover: "https://lh3.googleusercontent.com/a".into(),
             start_ms: 10,
             end_ms: 20,
-            link: true,
         };
         let v = activity_json(&a);
         assert_eq!(v["type"], 2);
@@ -284,19 +282,16 @@ mod tests {
             "https://lh3.googleusercontent.com/a"
         );
         assert_eq!(v["assets"]["large_text"], "X ");
-        assert_eq!(
-            v["buttons"][0]["url"],
-            "https://music.youtube.com/watch?v=abc"
-        );
+        assert_eq!(v["buttons"][0]["label"], "Download Korimako");
+        assert_eq!(v["buttons"][0]["url"], DOWNLOAD);
         let local = Activity {
             cover: "/home/x.jpg".into(),
-            link: false,
             end_ms: 0,
             ..a
         };
         let v = activity_json(&local);
         assert!(v["assets"].get("large_image").is_none());
-        assert!(v.get("buttons").is_none());
+        assert_eq!(v["buttons"][0]["url"], DOWNLOAD);
         assert!(v["timestamps"].get("end").is_none());
     }
 

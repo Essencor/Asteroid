@@ -433,18 +433,12 @@ fn pump(slots: &mut Vec<Slot>, sockets: &mut SocketSet<'_>) {
 
 fn rand_u64() -> u64 {
     let mut b = [0u8; 8];
-    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| {
-        use std::io::Read;
-        f.read_exact(&mut b)
-    });
+    let _ = getrandom::fill(&mut b);
     u64::from_le_bytes(b)
 }
 
 fn rand_index() -> u32 {
     let mut b = [0u8; 4];
-    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| {
-        use std::io::Read;
-        f.read_exact(&mut b)
-    });
+    let _ = getrandom::fill(&mut b);
     u32::from_le_bytes(b) >> 8
 }

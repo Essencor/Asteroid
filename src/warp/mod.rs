@@ -130,9 +130,7 @@ async fn register() -> Result<Account> {
 }
 
 fn getrandom(buf: &mut [u8]) -> Result<()> {
-    use std::io::Read;
-    std::fs::File::open("/dev/urandom")?.read_exact(buf)?;
-    Ok(())
+    getrandom::fill(buf).map_err(|e| anyhow!("random: {e}"))
 }
 
 fn time_now_rfc3339() -> String {

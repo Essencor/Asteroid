@@ -3314,7 +3314,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "korimako"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3322,6 +3322,7 @@ dependencies = [
  "boringtun",
  "dirs",
  "futures-util",
+ "getrandom 0.3.4",
  "image",
  "libc",
  "libmpv2",

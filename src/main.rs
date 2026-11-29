@@ -1584,7 +1584,6 @@ fn presence_update() {
                     } else {
                         0
                     },
-                    link: !t.is_local(),
                 })
             }
             _ => None,

@@ -35,7 +35,24 @@ fn exe(name: &str) -> String {
 }
 
 pub fn ytdlp() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let own = win_dir().join("yt-dlp.exe");
+        if own.is_file() {
+            return Some(own);
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::env::split_paths(&path)
+            .map(|d| d.join("yt-dlp.exe"))
+            .find(|p| p.is_file())
+    }
+    #[cfg(not(windows))]
     find("yt-dlp")
+}
+
+#[cfg(windows)]
+fn win_dir() -> PathBuf {
+    dir().join("yt-dlp")
 }
 
 pub fn js_runtime() -> Option<String> {
@@ -48,7 +65,7 @@ pub async fn ensure() -> Result<()> {
     let (ytdlp_asset, deno_asset) = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => ("yt-dlp_linux", "deno-x86_64-unknown-linux-gnu.zip"),
         ("linux", "aarch64") => ("yt-dlp_linux_aarch64", "deno-aarch64-unknown-linux-gnu.zip"),
-        ("windows", "x86_64") => ("yt-dlp.exe", "deno-x86_64-pc-windows-msvc.zip"),
+        ("windows", "x86_64") => ("yt-dlp_win.zip", "deno-x86_64-pc-windows-msvc.zip"),
         (o, a) => return Err(anyhow!("no yt-dlp build for {o} {a}")),
     };
     let d = dir();
@@ -57,28 +74,30 @@ pub async fn ensure() -> Result<()> {
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(600))
         .build()?;
-    let own = d.join(exe("yt-dlp"));
-    match ytdlp() {
-        None => {
-            let sums = text(&http, &format!("{YTDLP}SHA2-256SUMS")).await?;
-            let want = sum_for(&sums, ytdlp_asset)?;
-            let bytes = bytes(&http, &format!("{YTDLP}{ytdlp_asset}")).await?;
-            verify(&bytes, &want)?;
-            install(&own, &bytes).await?;
+    #[cfg(windows)]
+    win_ytdlp(&http, &d, ytdlp_asset).await?;
+    #[cfg(not(windows))]
+    {
+        let own = d.join(exe("yt-dlp"));
+        match ytdlp() {
+            None => {
+                let sums = text(&http, &format!("{YTDLP}SHA2-256SUMS")).await?;
+                let want = sum_for(&sums, ytdlp_asset)?;
+                let bytes = bytes(&http, &format!("{YTDLP}{ytdlp_asset}")).await?;
+                verify(&bytes, &want)?;
+                install(&own, &bytes).await?;
+            }
+            Some(p) if p == own && stale(&d.join("yt-dlp.checked")) => {
+                let _ = tokio::process::Command::new(&own)
+                    .args(["-U", "--no-warnings"])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .await;
+                let _ = tokio::fs::write(d.join("yt-dlp.checked"), b"").await;
+            }
+            _ => {}
         }
-        Some(p) if p == own && stale(&d.join("yt-dlp.checked")) => {
-            let mut cmd = tokio::process::Command::new(&own);
-            #[cfg(windows)]
-            cmd.creation_flags(0x0800_0000);
-            let _ = cmd
-                .args(["-U", "--no-warnings"])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .await;
-            let _ = tokio::fs::write(d.join("yt-dlp.checked"), b"").await;
-        }
-        _ => {}
     }
     if js_runtime().is_none() {
         let want = sum_for(
@@ -97,6 +116,67 @@ pub async fn ensure() -> Result<()> {
         .await??;
         install(&d.join(exe("deno")), &bin).await?;
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+async fn win_ytdlp(http: &reqwest::Client, d: &Path, asset: &str) -> Result<()> {
+    let home = win_dir();
+    let stamp = d.join("yt-dlp.sum");
+    let own = home.join("yt-dlp.exe");
+    let have = std::fs::read_to_string(&stamp).unwrap_or_default();
+    if own.is_file() && !have.is_empty() && !stale(&d.join("yt-dlp.checked")) {
+        return Ok(());
+    }
+    if !own.is_file() && ytdlp().is_some() {
+        return Ok(());
+    }
+    let sums = text(http, &format!("{YTDLP}SHA2-256SUMS")).await?;
+    let want = sum_for(&sums, asset)?;
+    if own.is_file() && have.trim() == want {
+        let _ = tokio::fs::write(d.join("yt-dlp.checked"), b"").await;
+        return Ok(());
+    }
+    let zipped = bytes(http, &format!("{YTDLP}{asset}")).await?;
+    verify(&zipped, &want)?;
+    let part = d.join("yt-dlp.part");
+    let dest = part.clone();
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest)?;
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(zipped))?;
+        for i in 0..z.len() {
+            let mut f = z.by_index(i)?;
+            let Some(rel) = f.enclosed_name() else {
+                continue;
+            };
+            let out = dest.join(rel);
+            if f.is_dir() {
+                std::fs::create_dir_all(&out)?;
+                continue;
+            }
+            if let Some(p) = out.parent() {
+                std::fs::create_dir_all(p)?;
+            }
+            let mut w = std::fs::File::create(&out)?;
+            std::io::copy(&mut f, &mut w)?;
+        }
+        Ok(())
+    })
+    .await??;
+    if !part.join("yt-dlp.exe").is_file() {
+        return Err(anyhow!("yt-dlp download was missing yt-dlp.exe"));
+    }
+    let old = d.join("yt-dlp.old");
+    let _ = tokio::fs::remove_dir_all(&old).await;
+    if home.exists() {
+        tokio::fs::rename(&home, &old).await?;
+    }
+    tokio::fs::rename(&part, &home).await?;
+    let _ = tokio::fs::remove_dir_all(&old).await;
+    let _ = tokio::fs::remove_file(d.join("yt-dlp.exe")).await;
+    tokio::fs::write(&stamp, &want).await?;
+    let _ = tokio::fs::write(d.join("yt-dlp.checked"), b"").await;
     Ok(())
 }
 
