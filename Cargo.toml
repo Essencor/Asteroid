@@ -1,6 +1,6 @@
 [package]
 name = "korimako"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A music player that streams from YouTube Music without an account, ads or tracking"
@@ -27,13 +27,21 @@ slint = "1.19.1"
 smoltcp = "0.14.0"
 tokio = { version = "1.54.1", features = ["full"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
-zbus = "5"
 md5 = "0.7"
 sha2 = "0.11.2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
+[target.'cfg(unix)'.dependencies]
+zbus = "5"
+
+[target.'cfg(windows)'.dependencies]
+arboard = { version = "3.7.0", default-features = false }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+windows = { version = "0.62.2", features = ["Foundation", "Media", "Media_Playback", "Storage_Streams", "Win32_System_WinRT"] }
+
 [build-dependencies]
 slint-build = "1.19.1"
+winresource = "0.1.34"
 
 [features]
 demo = []

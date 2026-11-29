@@ -58,6 +58,8 @@ pub async fn ytdlp_stream(
     }
     cmd.arg(format!("https://music.youtube.com/watch?v={id}"));
     cmd.kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
     let out = tokio::time::timeout(Duration::from_secs(60), cmd.output())
         .await
         .map_err(|_| anyhow!("yt-dlp timed out"))??;

@@ -3,8 +3,7 @@ use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::UnixStream;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::watch;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -44,6 +43,29 @@ pub fn valid_id(s: &str) -> bool {
     (15..=21).contains(&s.len()) && s.chars().all(|c| c.is_ascii_digit())
 }
 
+#[cfg(unix)]
+type Sock = tokio::net::UnixStream;
+#[cfg(windows)]
+type Sock = tokio::net::windows::named_pipe::NamedPipeClient;
+
+#[cfg(windows)]
+fn sockets() -> Vec<PathBuf> {
+    (0..10)
+        .map(|i| PathBuf::from(format!(r"\\.\pipe\discord-ipc-{i}")))
+        .collect()
+}
+
+#[cfg(unix)]
+async fn open(p: &std::path::Path) -> std::io::Result<Sock> {
+    Sock::connect(p).await
+}
+
+#[cfg(windows)]
+async fn open(p: &std::path::Path) -> std::io::Result<Sock> {
+    tokio::net::windows::named_pipe::ClientOptions::new().open(p)
+}
+
+#[cfg(unix)]
 fn sockets() -> Vec<PathBuf> {
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Some(r) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) {
@@ -78,7 +100,7 @@ fn sockets() -> Vec<PathBuf> {
     out
 }
 
-async fn write_frame(s: &mut UnixStream, op: u32, v: &Value) -> Result<()> {
+async fn write_frame<S: AsyncWrite + Unpin>(s: &mut S, op: u32, v: &Value) -> Result<()> {
     let body = serde_json::to_vec(v)?;
     let mut buf = Vec::with_capacity(8 + body.len());
     buf.extend_from_slice(&op.to_le_bytes());
@@ -88,7 +110,7 @@ async fn write_frame(s: &mut UnixStream, op: u32, v: &Value) -> Result<()> {
     Ok(())
 }
 
-async fn read_frame(s: &mut UnixStream) -> Result<(u32, Value)> {
+async fn read_frame<S: AsyncRead + Unpin>(s: &mut S) -> Result<(u32, Value)> {
     let mut h = [0u8; 8];
     s.read_exact(&mut h).await?;
     let op = u32::from_le_bytes([h[0], h[1], h[2], h[3]]);
@@ -101,11 +123,9 @@ async fn read_frame(s: &mut UnixStream) -> Result<(u32, Value)> {
     Ok((op, serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
-async fn connect(client_id: &str) -> Result<UnixStream> {
+async fn connect(client_id: &str) -> Result<Sock> {
     for p in sockets() {
-        let Ok(Ok(mut s)) =
-            tokio::time::timeout(Duration::from_secs(2), UnixStream::connect(&p)).await
-        else {
+        let Ok(Ok(mut s)) = tokio::time::timeout(Duration::from_secs(2), open(&p)).await else {
             continue;
         };
         write_frame(&mut s, 0, &json!({ "v": 1, "client_id": client_id })).await?;

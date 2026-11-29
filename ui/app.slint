@@ -95,6 +95,7 @@ export global App {
     in-out property <float> bass;
     in-out property <bool> viz;
     in-out property <bool> viz-available;
+    in-out property <bool> viz-supported: true;
     in-out property <image> backdrop;
     in-out property <bool> glass: true;
     in-out property <bool> np-open;
@@ -1500,7 +1501,7 @@ horizontal-stretch: 0;
                             }
                         }
                     }
-                    SettingRow {
+                    if App.viz-supported: SettingRow {
                         icon: Icon.graphic-eq;
                         title: "Visualizer";
                         text: App.viz-available ? "Bars that dance to the music, powered by cava" : "Install cava to see bars that dance to the music";

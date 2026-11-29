@@ -6,7 +6,12 @@ pub mod fresh;
 pub mod lastfm;
 pub mod library;
 pub mod lyrics;
+pub mod media;
 pub mod model;
+#[cfg(unix)]
+pub mod mpris;
+#[cfg(windows)]
+#[path = "smtc.rs"]
 pub mod mpris;
 pub mod net;
 pub mod player;

@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 slint::include_modules!();
 
 #[cfg(feature = "demo")]
@@ -255,10 +257,7 @@ fn toast(msg: impl Into<String>) {
 }
 
 fn greeting() -> String {
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    let t = unsafe { libc::time(std::ptr::null_mut()) };
-    unsafe { libc::localtime_r(&t, &mut tm) };
-    match tm.tm_hour {
+    match korimako::reco::local_clock().0 {
         5..=11 => "Good morning",
         12..=17 => "Good afternoon",
         _ => "Good evening",
@@ -1487,6 +1486,14 @@ fn unix_ms() -> i64 {
         .unwrap_or(0)
 }
 
+#[cfg(windows)]
+fn copy_text(text: &str) -> bool {
+    arboard::Clipboard::new()
+        .and_then(|mut c| c.set_text(text))
+        .is_ok()
+}
+
+#[cfg(unix)]
 fn copy_text(text: &str) -> bool {
     use std::io::Write;
     for (cmd, args) in [
@@ -1515,7 +1522,17 @@ fn copy_text(text: &str) -> bool {
 }
 
 fn open_url(url: &str) {
-    if let Ok(mut c) = std::process::Command::new("xdg-open")
+    #[cfg(unix)]
+    let mut c = std::process::Command::new("xdg-open");
+    #[cfg(windows)]
+    let mut c = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler")
+            .creation_flags(0x0800_0000);
+        c
+    };
+    if let Ok(mut c) = c
         .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -3592,6 +3609,7 @@ fn main() -> anyhow::Result<()> {
     a.set_auto_dl(st(|s| s.auto_dl));
     a.set_glass(lib.setting("glass").map(|v| v == "1").unwrap_or(true));
     a.set_viz_available(has_viz);
+    a.set_viz_supported(cfg!(unix));
     a.set_viz(has_viz && lib.setting("viz").map(|v| v == "1").unwrap_or(true));
     BARS.with(|m| a.set_bars(ModelRc::from(m.clone())));
     LYR.with(|m| a.set_lyric_lines(ModelRc::from(m.clone())));

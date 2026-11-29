@@ -48,10 +48,39 @@ pub fn today() -> i64 {
 }
 
 fn local_offset() -> i64 {
+    local_clock().1
+}
+
+#[cfg(unix)]
+pub fn local_clock() -> (i32, i64) {
     let t = now() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&t, &mut tm) };
-    tm.tm_gmtoff
+    (tm.tm_hour, tm.tm_gmtoff)
+}
+
+#[cfg(windows)]
+pub fn local_clock() -> (i32, i64) {
+    let t = now() as libc::time_t;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    let mut utc: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::localtime_s(&mut local, &t);
+        libc::gmtime_s(&mut utc, &t);
+    }
+    (local.tm_hour, tm_secs(&local) - tm_secs(&utc))
+}
+
+#[cfg(windows)]
+fn tm_secs(tm: &libc::tm) -> i64 {
+    let y = tm.tm_year as i64 + 1900 - i64::from(tm.tm_mon < 2);
+    let m = (tm.tm_mon as i64 + 10) % 12;
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + tm.tm_mday as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    days * 86400 + tm.tm_hour as i64 * 3600 + tm.tm_min as i64 * 60 + tm.tm_sec as i64
 }
 
 pub fn artist_key(t: &Track) -> Vec<(String, String)> {
