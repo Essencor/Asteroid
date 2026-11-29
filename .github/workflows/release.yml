@@ -1,0 +1,26 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: build in debian 12
+        env:
+          KORIMAKO_LASTFM_KEY: ${{ secrets.KORIMAKO_LASTFM_KEY }}
+          KORIMAKO_LASTFM_SECRET: ${{ secrets.KORIMAKO_LASTFM_SECRET }}
+        run: docker run --rm -e KORIMAKO_LASTFM_KEY -e KORIMAKO_LASTFM_SECRET -e CARGO_TARGET_DIR=/build -v "$PWD":/src -w /src debian:12 packaging/appimage.sh
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=$(ls dist/korimako-*.AppImage)
+          cp "$f" dist/korimako-x86_64.AppImage
+          (cd dist && sha256sum korimako-x86_64.AppImage > korimako-x86_64.AppImage.sha256)
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "korimako ${GITHUB_REF_NAME#v}" --notes ""
+          gh release upload "$GITHUB_REF_NAME" dist/korimako-x86_64.AppImage dist/korimako-x86_64.AppImage.sha256 --clobber

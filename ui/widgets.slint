@@ -1,0 +1,822 @@
+import { Theme, Motion } from "theme.slint";
+import { Icon } from "icons.slint";
+import { Shape } from "shapes.slint";
+import { TrackData, CardData } from "types.slint";
+
+export component Ic inherits Text {
+    in property <string> glyph;
+    in property <bool> filled: false;
+    in property <length> size: 24px;
+    text: glyph;
+    font-family: filled ? Theme.icons-fill : Theme.icons;
+    font-size: size;
+    color: Theme.on-surface;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+export component StateLayer inherits Rectangle {
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <color> tint: Theme.on-surface;
+    background: pressed ? tint.with-alpha(0.12) : hovered ? tint.with-alpha(0.08) : transparent;
+    animate background { duration: 120ms; }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> kind: "standard";
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    in property <length> size: 40px;
+    in property <length> icon-size: 24px;
+    in property <bool> square: false;
+    out property <bool> hovered: ta.has-hover;
+    in property <color> icon-color: kind == "filled" ? Theme.on-primary : kind == "tonal" ? Theme.on-secondary-container : selected ? Theme.primary : Theme.on-surface-variant;
+    callback clicked();
+    width: size;
+    height: size;
+    opacity: enabled ? 1 : 0.38;
+    border-radius: ta.pressed ? self.height * 0.28 : square ? self.height * 0.32 : self.height / 2;
+    animate border-radius { duration: 300ms; easing: Motion.spatial-fast; }
+    background: kind == "filled" ? Theme.primary : kind == "tonal" ? (selected ? Theme.primary-container : Theme.secondary-container) : kind == "selected-pill" && selected ? Theme.primary-container : transparent;
+    border-width: kind == "outlined" ? 1px : 0;
+    border-color: Theme.outline-variant;
+    animate background { duration: 200ms; }
+    StateLayer {
+        border-radius: parent.border-radius;
+        hovered: ta.has-hover && enabled;
+        pressed: ta.pressed && enabled;
+        tint: icon-color;
+    }
+    Ic {
+        glyph: icon;
+        size: icon-size;
+        filled: selected || kind == "filled";
+        color: icon-color;
+    }
+    ta := TouchArea {
+        enabled: enabled;
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> kind: "filled";
+    in property <length> h: 48px;
+    in property <bool> enabled: true;
+    callback clicked();
+    property <color> fg: kind == "filled" ? Theme.on-primary : kind == "tonal" ? Theme.on-secondary-container : Theme.primary;
+    height: h;
+    min-width: lay.preferred-width;
+    opacity: enabled ? 1 : 0.38;
+    border-radius: ta.pressed ? h * 0.25 : h / 2;
+    animate border-radius { duration: 300ms; easing: Motion.spatial-fast; }
+    background: kind == "filled" ? Theme.primary : kind == "tonal" ? Theme.secondary-container : transparent;
+    border-width: kind == "outlined" ? 1px : 0;
+    border-color: Theme.outline-variant;
+    StateLayer {
+        border-radius: parent.border-radius;
+        hovered: ta.has-hover;
+        pressed: ta.pressed;
+        tint: fg;
+    }
+    lay := HorizontalLayout {
+        padding-left: icon != "" ? h * 0.4 : h * 0.5;
+        padding-right: h * 0.5;
+        spacing: 8px;
+        alignment: center;
+        if icon != "": Ic {
+            glyph: icon;
+            filled: true;
+            size: h * 0.45;
+            color: fg;
+        }
+        Text {
+            text: text;
+            color: fg;
+            font-size: h * 0.33;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: enabled;
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    callback clicked();
+    height: 36px;
+    min-width: lay.preferred-width;
+    border-radius: selected ? 12px : 10px;
+    animate border-radius { duration: 300ms; easing: Motion.spatial; }
+    background: selected ? Theme.secondary-container : transparent;
+    border-width: selected ? 0 : 1px;
+    border-color: Theme.outline-variant;
+    animate background { duration: 200ms; }
+    StateLayer {
+        border-radius: parent.border-radius;
+        hovered: ta.has-hover;
+        pressed: ta.pressed;
+    }
+    lay := HorizontalLayout {
+        padding-left: selected || icon != "" ? 10px : 16px;
+        padding-right: 16px;
+        spacing: 6px;
+        if selected || icon != "": Ic {
+            glyph: selected ? Icon.check : icon;
+            size: 18px;
+            color: selected ? Theme.on-secondary-container : Theme.on-surface-variant;
+        }
+        Text {
+            text: text;
+            font-size: 14px;
+            font-weight: 500;
+            color: selected ? Theme.on-secondary-container : Theme.on-surface-variant;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+    }
+}
+
+export component Cover inherits Rectangle {
+    in property <image> source;
+    in property <bool> round: false;
+    in property <length> radius: 16px;
+    in property <string> fallback: Icon.music-note;
+    border-radius: round ? self.width / 2 : radius;
+    clip: true;
+    background: Theme.surface-container-highest;
+    if source.width == 0: Ic {
+        glyph: fallback;
+        size: min(parent.width, parent.height) * 0.4;
+        color: Theme.on-surface-variant.with-alpha(0.6);
+    }
+    img := Image {
+        width: 100%;
+        height: 100%;
+        source: source;
+        image-fit: cover;
+        opacity: source.width > 0 ? 1 : 0;
+        animate opacity { duration: 300ms; }
+    }
+}
+
+export component Spinner inherits Rectangle {
+    in property <length> size: 48px;
+    in property <color> tint: Theme.primary;
+    width: size;
+    height: size;
+    property <float> t: mod(animation-tick() / 1ms, 2400) / 2400;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: Shape.cookie7;
+        fill: tint;
+        transform-rotation: t * 720deg;
+        transform-scale-x: 80% + 15% * abs(sin(t * 720deg));
+        transform-scale-y: 80% + 15% * abs(sin(t * 720deg));
+    }
+}
+
+export component WavySlider inherits Rectangle {
+    in property <float> value;
+    in property <bool> playing;
+    in property <bool> wavy: true;
+    in property <length> track-height: 4px;
+    in property <bool> large: false;
+    in property <float> clock;
+    in property <color> active: Theme.primary;
+    in property <color> inactive: Theme.secondary-container;
+    callback seek(float);
+    out property <bool> dragging: ta.pressed;
+    property <float> shown: ta.pressed ? clamp(ta.mouse-x / self.width, 0, 1) : clamp(value, 0, 1);
+    property <length> wl: large ? 56px : 36px;
+    property <length> wh: large ? 24px : 12px;
+    property <length> handle-x: shown * self.width;
+    property <float> phase: playing && wavy ? mod(clock, 1.4) / 1.4 : 0;
+    property <bool> waving: playing && wavy && !ta.pressed;
+    height: large ? 36px : 24px;
+    Rectangle {
+        x: min(handle-x + 6px, parent.width);
+        width: max(0, parent.width - self.x);
+        height: track-height;
+        border-radius: track-height / 2;
+        background: inactive;
+    }
+    Rectangle {
+        x: parent.width - track-height;
+        width: track-height;
+        height: track-height;
+        border-radius: track-height / 2;
+        background: active;
+    }
+    Rectangle {
+        x: 0;
+        width: max(0, handle-x - 6px);
+        height: wh + track-height;
+        Path {
+            x: 0;
+            y: track-height / 2;
+            width: parent.width;
+            height: wh;
+            viewbox-x: phase * (large ? 56 : 36);
+            viewbox-y: 0;
+            viewbox-width: parent.width / 1px;
+            viewbox-height: large ? 24 : 12;
+            clip: true;
+            commands: large ? Shape.wave-large : Shape.wave-small;
+            stroke: active;
+            stroke-width: track-height;
+            stroke-line-cap: round;
+            opacity: waving ? 1 : 0;
+            animate opacity { duration: 300ms; }
+        }
+        Rectangle {
+            x: 0;
+            width: parent.width;
+            height: track-height;
+            border-radius: track-height / 2;
+            background: active;
+            opacity: waving ? 0 : 1;
+            animate opacity { duration: 300ms; }
+        }
+    }
+    Rectangle {
+        x: handle-x - self.width / 2;
+        width: ta.pressed ? 2px : 4px;
+        height: large ? 32px : 20px;
+        border-radius: 2px;
+        background: active;
+        animate width { duration: 150ms; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                seek(clamp(self.mouse-x / root.width, 0, 1));
+            }
+        }
+    }
+}
+
+export component LineSlider inherits Rectangle {
+    in property <float> value;
+    callback changed(float);
+    property <float> shown: ta.pressed ? clamp(ta.mouse-x / self.width, 0, 1) : clamp(value, 0, 1);
+    height: 24px;
+    Rectangle {
+        x: shown * parent.width + 4px;
+        width: max(0, parent.width - self.x);
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.secondary-container;
+    }
+    Rectangle {
+        x: 0;
+        width: max(0, shown * parent.width - 4px);
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.primary;
+    }
+    Rectangle {
+        x: shown * parent.width - 2px;
+        width: 4px;
+        height: 18px;
+        border-radius: 2px;
+        background: Theme.primary;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        moved => {
+            if self.pressed {
+                changed(clamp(self.mouse-x / root.width, 0, 1));
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                changed(clamp(self.mouse-x / root.width, 0, 1));
+            }
+        }
+        scroll-event(e) => {
+            changed(clamp(value + (e.delta-y > 0 ? 0.05 : -0.05), 0, 1));
+            accept
+        }
+    }
+}
+
+export component PlayButton inherits Rectangle {
+    in property <bool> playing;
+    in property <bool> buffering;
+    in property <length> size: 56px;
+    in property <bool> wide: false;
+    in property <color> bg: Theme.primary;
+    in property <color> fg: Theme.on-primary;
+    callback clicked();
+    height: size;
+    width: wide ? (playing ? size * 1.5 : size * 1.25) : size;
+    animate width { duration: 400ms; easing: Motion.spatial; }
+    border-radius: ta.pressed ? size * 0.22 : playing ? size * 0.3 : size / 2;
+    animate border-radius { duration: 400ms; easing: Motion.spatial; }
+    background: bg;
+    StateLayer {
+        border-radius: parent.border-radius;
+        hovered: ta.has-hover;
+        pressed: ta.pressed;
+        tint: fg;
+    }
+    if buffering: Spinner {
+        size: root.size * 0.5;
+        tint: fg;
+    }
+    if !buffering: Ic {
+        glyph: playing ? Icon.pause : Icon.play-arrow;
+        filled: true;
+        size: size * 0.5;
+        color: fg;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> checked;
+    callback toggled();
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+    background: checked ? Theme.primary : Theme.surface-container-highest;
+    border-width: checked ? 0 : 2px;
+    border-color: Theme.outline;
+    animate background { duration: 200ms; }
+    knob := Rectangle {
+        property <length> d: ta.pressed ? 28px : checked ? 24px : 16px;
+        width: d;
+        height: d;
+        border-radius: d / 2;
+        x: checked ? parent.width - d - (32px - d) / 2 : (32px - d) / 2;
+        background: checked ? Theme.on-primary : Theme.outline;
+        animate x, width, height { duration: 350ms; easing: Motion.spatial; }
+        if checked: Ic {
+            glyph: Icon.check;
+            size: 16px;
+            color: Theme.primary;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { toggled(); }
+    }
+}
+
+export component TrackRow inherits Rectangle {
+    in property <TrackData> track;
+    in property <int> number: -1;
+    in property <bool> current;
+    in property <bool> playing;
+    in property <bool> show-album: true;
+    callback clicked();
+    callback menu(length, length);
+    callback like();
+    height: 64px;
+    border-radius: 16px;
+    background: current ? Theme.secondary-container.with-alpha(0.55) : transparent;
+    animate background { duration: 250ms; }
+    StateLayer {
+        border-radius: parent.border-radius;
+        hovered: ta.has-hover;
+        pressed: ta.pressed;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 14px;
+        if number >= 0: Rectangle {
+            width: 36px;
+            if current: Ic {
+                glyph: Icon.graphic-eq;
+                color: Theme.primary;
+                size: 22px;
+            }
+            if !current: Text {
+                text: number + 1;
+                color: Theme.on-surface-variant;
+                font-size: 15px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        if number < 0: VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 48px;
+                height: 48px;
+                radius: 12px;
+                source: track.cover;
+                fallback: track.local ? Icon.folder : Icon.music-note;
+                if current: Rectangle {
+                    background: #000000a0;
+                    Ic {
+                        glyph: Icon.graphic-eq;
+                        color: Theme.primary;
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 3;
+            preferred-width: 1px;
+            Text {
+                text: track.title;
+                color: current ? Theme.primary : Theme.on-surface;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                if track.downloaded || track.dl >= 0: Rectangle {
+                    width: 16px;
+                    if track.downloaded: Ic {
+                        glyph: Icon.download-done;
+                        filled: true;
+                        size: 15px;
+                        color: Theme.primary;
+                    }
+                    if !track.downloaded: Rectangle {
+                        width: 14px;
+                        height: 14px;
+                        border-radius: 7px;
+                        border-width: 2px;
+                        border-color: Theme.primary.with-alpha(0.25);
+                        Rectangle {
+                            x: 0;
+                            y: parent.height - self.height;
+                            width: parent.width;
+                            height: parent.height * clamp(track.dl, 0.08, 1);
+                            border-radius: 7px;
+                            background: Theme.primary;
+                            animate height { duration: 300ms; }
+                        }
+                    }
+                }
+                Text {
+                    text: track.artist;
+                    color: Theme.on-surface-variant;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+            }
+        }
+        if show-album: Text {
+            horizontal-stretch: 2;
+            preferred-width: 1px;
+            text: track.album;
+            color: Theme.on-surface-variant;
+            font-size: 13px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        IconButton {
+            y: (parent.height - self.height) / 2;
+            icon: Icon.favorite;
+            size: 36px;
+            icon-size: 20px;
+            selected: track.liked;
+            opacity: track.liked || ta.has-hover || self.hovered || mb.hovered ? 1 : 0;
+            visible: !track.local;
+            clicked => { like(); }
+        }
+        Text {
+            width: 48px;
+            text: track.duration;
+            color: Theme.on-surface-variant;
+            font-size: 13px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        mb := IconButton {
+            y: (parent.height - self.height) / 2;
+            icon: Icon.more-vert;
+            size: 36px;
+            icon-size: 20px;
+            clicked => { menu(self.absolute-position.x, self.absolute-position.y + self.height); }
+        }
+    }
+}
+
+export component CardTile inherits Rectangle {
+    in property <CardData> card;
+    in property <length> size: 176px;
+    callback clicked();
+    callback play();
+    callback menu(length, length);
+    property <bool> round: card.kind == "artist";
+    width: size + 16px;
+    height: size + 72px;
+    border-radius: 24px;
+    StateLayer {
+        border-radius: parent.border-radius;
+        hovered: ta.has-hover;
+        pressed: ta.pressed;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    cov := Cover {
+        x: 8px;
+        y: 8px;
+        width: size;
+        height: size;
+        round: round;
+        radius: ta.has-hover ? 32px : 20px;
+        animate radius { duration: 400ms; easing: Motion.spatial; }
+        source: card.cover;
+        fallback: card.kind == "artist" ? Icon.person : card.kind == "album" ? Icon.album : card.kind == "playlist" ? Icon.queue-music : Icon.music-note;
+    }
+    if card.kind != "artist": PlayButton {
+        x: cov.x + cov.width - self.width - 10px;
+        y: cov.y + cov.height - self.height - 10px;
+        size: 48px;
+        opacity: ta.has-hover ? 1 : 0;
+        animate opacity { duration: 200ms; }
+        playing: false;
+        clicked => { play(); }
+    }
+    if card.kind == "mix": Rectangle {
+        x: cov.x;
+        y: cov.y;
+        width: cov.width;
+        height: cov.height;
+        border-radius: cov.radius;
+        clip: true;
+        Rectangle {
+            y: parent.height * 0.42;
+            height: parent.height * 0.58;
+            background: @linear-gradient(180deg, Theme.primary.with-alpha(0) 0%, Theme.primary-container.with-alpha(0.92) 70%, Theme.primary-container 100%);
+        }
+        Path {
+            x: 12px;
+            y: 12px;
+            width: 44px;
+            height: 44px;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            commands: Shape.cookie9;
+            fill: Theme.primary;
+            transform-rotation: ta.has-hover ? 40deg : 0deg;
+            animate transform-rotation { duration: 600ms; easing: Motion.spatial; }
+        }
+        Text {
+            x: 12px;
+            y: 12px;
+            width: 44px;
+            height: 44px;
+            text: card.badge;
+            color: Theme.on-primary;
+            font-size: 20px;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            x: 14px;
+            y: parent.height - 40px;
+            width: parent.width - 28px;
+            text: "DAILY MIX";
+            color: Theme.on-primary-container;
+            font-size: 15px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+        }
+    }
+    VerticalLayout {
+        x: 10px;
+        y: size + 16px;
+        width: size - 4px;
+        spacing: 2px;
+        alignment: start;
+        Text {
+            text: card.title;
+            color: Theme.on-surface;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-alignment: round ? center : left;
+        }
+        Text {
+            text: card.subtitle;
+            color: Theme.on-surface-variant;
+            font-size: 13px;
+            overflow: elide;
+            horizontal-alignment: round ? center : left;
+        }
+    }
+}
+
+export component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> arrows: false;
+    callback left();
+    callback right();
+    height: 48px;
+    padding-left: 8px;
+    padding-right: 8px;
+    spacing: 4px;
+    Text {
+        text: text;
+        color: Theme.on-surface;
+        font-size: 24px;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if arrows: IconButton {
+        icon: Icon.arrow-back;
+        kind: "tonal";
+        size: 36px;
+        icon-size: 20px;
+        y: 6px;
+        clicked => { left(); }
+    }
+    if arrows: IconButton {
+        icon: Icon.arrow-back;
+        kind: "tonal";
+        size: 36px;
+        icon-size: 20px;
+        y: 6px;
+        transform-rotation: 180deg;
+        clicked => { right(); }
+    }
+}
+
+export component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <[CardData]> cards;
+    in property <length> tile: 176px;
+    callback open(int);
+    callback play(int);
+    callback menu(int, length, length);
+    spacing: 4px;
+    SectionTitle {
+        text: title;
+        arrows: fl.content-width > fl.width;
+        left => { fl.content-x = min(0, fl.content-x + fl.width * 0.8); }
+        right => { fl.content-x = max(fl.width - fl.content-width, fl.content-x - fl.width * 0.8); }
+    }
+    fl := Flickable {
+        height: tile + 72px;
+        content-width: row.preferred-width;
+        interactive: true;
+        animate content-x { duration: 500ms; easing: Motion.emphasized; }
+        row := HorizontalLayout {
+            spacing: 4px;
+            for c[i] in cards: CardTile {
+                card: c;
+                size: tile;
+                clicked => { open(i); }
+                play => { play(i); }
+                menu(x, y) => { menu(i, x, y); }
+            }
+        }
+    }
+}
+
+export component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+    height: 64px;
+    width: 80px;
+    pill := Rectangle {
+        y: 4px;
+        x: (parent.width - self.width) / 2;
+        width: active ? 56px : 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: active ? Theme.secondary-container : transparent;
+        animate width { duration: 400ms; easing: Motion.spatial; }
+        animate background { duration: 200ms; }
+        StateLayer {
+            border-radius: 16px;
+            hovered: ta.has-hover && !active;
+            pressed: ta.pressed;
+            width: 56px;
+            x: (parent.width - 56px) / 2;
+        }
+        Ic {
+            glyph: icon;
+            filled: active;
+            color: active ? Theme.on-secondary-container : Theme.on-surface-variant;
+        }
+    }
+    Text {
+        y: 40px;
+        width: parent.width;
+        text: label;
+        font-size: 12px;
+        font-weight: active ? 700 : 500;
+        color: active ? Theme.on-surface : Theme.on-surface-variant;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder;
+    in property <string> icon;
+    in property <length> h: 56px;
+    out property <bool> focused: ti.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    callback cleared();
+    height: h;
+    border-radius: h / 2;
+    background: ti.has-focus ? Theme.surface-container-highest : Theme.surface-container-high;
+    animate background { duration: 200ms; }
+    public function focus-input() { ti.focus(); }
+    HorizontalLayout {
+        padding-left: icon != "" ? 18px : 24px;
+        padding-right: 8px;
+        spacing: 12px;
+        if icon != "": Ic {
+            glyph: icon;
+            color: Theme.on-surface-variant;
+            width: 24px;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            ti := TextInput {
+                width: 100%;
+                vertical-alignment: center;
+                font-size: 16px;
+                color: Theme.on-surface;
+                selection-background-color: Theme.primary.with-alpha(0.4);
+                selection-foreground-color: Theme.on-surface;
+                single-line: true;
+                accepted => { accepted(self.text); }
+                edited => { edited(self.text); }
+            }
+            if ti.text == "": Text {
+                x: 0;
+                width: 100%;
+                text: placeholder;
+                font-size: 16px;
+                color: Theme.on-surface-variant;
+                vertical-alignment: center;
+            }
+        }
+        if ti.text != "": IconButton {
+            y: (h - self.height) / 2;
+            icon: Icon.close;
+            clicked => {
+                ti.text = "";
+                cleared();
+                ti.focus();
+            }
+        }
+    }
+}
+
+export component Card inherits Rectangle {
+    border-radius: 28px;
+    background: Theme.surface-container;
+}

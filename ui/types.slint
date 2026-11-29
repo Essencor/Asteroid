@@ -1,0 +1,49 @@
+export struct TrackData {
+    id: string,
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+    cover: image,
+    cover-url: string,
+    liked: bool,
+    local: bool,
+    downloaded: bool,
+    dl: float,
+}
+
+export struct CardData {
+    kind: string,
+    id: string,
+    title: string,
+    subtitle: string,
+    cover: image,
+    cover-url: string,
+    badge: string,
+}
+
+export struct ShelfData {
+    title: string,
+    cards: [CardData],
+}
+
+export struct PlaylistData {
+    id: int,
+    name: string,
+    count: string,
+    cover: image,
+    cover-url: string,
+}
+
+export struct LyricLine {
+    text: styled-text,
+    state: int,
+    t: float,
+}
+
+export struct GenreData {
+    id: string,
+    name: string,
+    color: color,
+    face: image,
+}

@@ -1,0 +1,39 @@
+export global Theme {
+    in-out property <color> surface: #131313;
+    in-out property <color> surface-dim: #131313;
+    in-out property <color> surface-container-lowest: #0e0e0e;
+    in-out property <color> surface-container-low: #1b1b1c;
+    in-out property <color> surface-container: #1f1f20;
+    in-out property <color> surface-container-high: #2a2a2b;
+    in-out property <color> surface-container-highest: #353536;
+    in-out property <color> on-surface: #e4e2e3;
+    in-out property <color> on-surface-variant: #c4c6cf;
+    in-out property <color> outline: #8e9199;
+    in-out property <color> outline-variant: #44474e;
+    in-out property <color> primary: #8ec5ff;
+    in-out property <color> on-primary: #003258;
+    in-out property <color> primary-container: #1f4a73;
+    in-out property <color> on-primary-container: #d1e4ff;
+    in-out property <color> secondary: #bbc7db;
+    in-out property <color> secondary-container: #3b4858;
+    in-out property <color> on-secondary-container: #d7e3f8;
+    in-out property <color> tertiary: #d6bee4;
+    in-out property <color> tertiary-container: #523f5f;
+    in-out property <color> on-tertiary-container: #f2daff;
+    in-out property <color> error: #ffb4ab;
+    in-out property <color> inverse-surface: #e4e2e3;
+    in-out property <color> inverse-on-surface: #303031;
+
+    out property <duration> fast: 200ms;
+    out property <duration> medium: 350ms;
+    out property <duration> slow: 550ms;
+    out property <string> icons: "Korimako Icons";
+    out property <string> icons-fill: "Korimako Icons Fill";
+}
+
+export global Motion {
+    out property <easing> spatial: cubic-bezier(0.38, 1.21, 0.22, 1.0);
+    out property <easing> spatial-fast: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+    out property <easing> effects: cubic-bezier(0.34, 0.8, 0.34, 1.0);
+    out property <easing> emphasized: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+}

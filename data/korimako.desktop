@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=korimako
+GenericName=Music Player
+Comment=Stream and download music privately
+Exec=korimako %U
+Icon=korimako
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+Keywords=music;youtube;player;stream;download;
+StartupWMClass=korimako
+StartupNotify=true
