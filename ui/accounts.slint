@@ -1,0 +1,401 @@
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+import { PickData } from "types.slint";
+import { Ic, Button, Field, Card, SettingRow, Spinner, StateLayer } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+
+export global Accounts {
+    in-out property <int> google-state: 0;
+    in-out property <int> spotify-state: 0;
+    in-out property <string> spotify-url;
+    in-out property <string> spotify-client-id;
+    in-out property <string> spotify-redirect;
+
+    in-out property <int> sheet: 0;
+    in-out property <bool> sheet-busy;
+    in-out property <string> sheet-error;
+    in-out property <[string]> browsers;
+    in-out property <string> pick-title;
+    in-out property <[PickData]> pick-items;
+    in-out property <int> pick-count;
+
+    in-out property <bool> import-busy;
+    in-out property <string> import-status;
+    in-out property <float> import-progress;
+    in-out property <string> import-report;
+    in-out property <int> import-missing;
+
+    callback google-open();
+    callback google-web();
+    callback google-browser(int);
+    callback google-text(string);
+    callback google-sign-out();
+    callback google-library();
+    callback spotify-open();
+    callback spotify-dashboard();
+    callback spotify-copy-redirect();
+    callback spotify-login(string);
+    callback spotify-open-url();
+    callback spotify-copy-url();
+    callback spotify-cancel();
+    callback spotify-logout();
+    callback spotify-library();
+    callback link-open();
+    callback link-import(string);
+    callback pick-toggle(int);
+    callback pick-all(bool);
+    callback pick-import();
+    callback cancel-import();
+    callback copy-missing();
+    callback close-sheet();
+}
+
+export component ImportStatus inherits Card {
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                Text {
+                    text: Accounts.import-busy ? "Importing" : "Last import";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.on-surface;
+                }
+                Text {
+                    text: Accounts.import-busy ? Accounts.import-status : Accounts.import-report;
+                    font-size: 13px;
+                    color: Theme.on-surface-variant;
+                    wrap: word-wrap;
+                }
+            }
+            if Accounts.import-busy: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button { text: "Cancel"; kind: "outlined"; h: 40px; clicked => { Accounts.cancel-import(); } }
+            }
+            if !Accounts.import-busy && Accounts.import-missing > 0: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button { text: "Copy missing songs"; icon: Icon.content-copy; kind: "outlined"; h: 40px; clicked => { Accounts.copy-missing(); } }
+            }
+        }
+        if Accounts.import-busy: Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.secondary-container;
+            Rectangle {
+                x: 0;
+                width: parent.width * clamp(Accounts.import-progress, 0, 1);
+                border-radius: 3px;
+                background: Theme.primary;
+                animate width { duration: 200ms; }
+            }
+        }
+    }
+}
+
+export component AccountsCard inherits Card {
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 8px;
+        SettingRow {
+            icon: Accounts.google-state == 2 ? Icon.link : Icon.link-off;
+            title: "YouTube Music";
+            text: Accounts.google-state == 2 ? "Signed in. Search and playback stay anonymous" : "Sign in with Google to import your library";
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 8px;
+                if Accounts.google-state == 2: VerticalLayout {
+                    alignment: center;
+                    Button { text: "Import library"; h: 40px; enabled: !Accounts.import-busy; clicked => { Accounts.google-library(); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: Accounts.google-state == 2 ? "Sign out" : "Sign in";
+                        kind: Accounts.google-state == 2 ? "outlined" : "filled";
+                        h: 40px;
+                        clicked => {
+                            if Accounts.google-state == 2 {
+                                Accounts.google-sign-out();
+                            } else {
+                                Accounts.google-open();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SettingRow {
+            icon: Accounts.spotify-state == 2 ? Icon.link : Icon.link-off;
+            title: "Spotify";
+            text: Accounts.spotify-state == 2 ? "Logged in" : Accounts.spotify-state == 1 ? "Approve korimako in your browser, then come back here" : "Log in to import private playlists and Liked Songs";
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 8px;
+                if Accounts.spotify-state == 2: VerticalLayout {
+                    alignment: center;
+                    Button { text: "Import library"; h: 40px; enabled: !Accounts.import-busy; clicked => { Accounts.spotify-library(); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: Accounts.spotify-state == 2 ? "Log out" : Accounts.spotify-state == 1 ? "Cancel" : "Log in";
+                        kind: Accounts.spotify-state == 0 ? "filled" : "outlined";
+                        h: 40px;
+                        clicked => {
+                            if Accounts.spotify-state == 2 {
+                                Accounts.spotify-logout();
+                            } else if Accounts.spotify-state == 1 {
+                                Accounts.spotify-cancel();
+                            } else {
+                                Accounts.spotify-open();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if Accounts.spotify-state == 1 && Accounts.spotify-url != "": HorizontalLayout {
+            padding-left: 62px;
+            padding-right: 16px;
+            padding-bottom: 12px;
+            spacing: 8px;
+            alignment: start;
+            Text {
+                text: "Browser didn't open?";
+                font-size: 13px;
+                color: Theme.on-surface-variant;
+                vertical-alignment: center;
+            }
+            Button { text: "Open link"; icon: Icon.open-in-new; kind: "tonal"; h: 36px; clicked => { Accounts.spotify-open-url(); } }
+            Button { text: "Copy link"; icon: Icon.content-copy; kind: "outlined"; h: 36px; clicked => { Accounts.spotify-copy-url(); } }
+        }
+        SettingRow {
+            icon: Icon.playlist-add;
+            title: "Spotify link or CSV";
+            text: "Import a public playlist, or a CSV export, without logging in";
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button { text: "Import"; kind: "tonal"; h: 40px; enabled: !Accounts.import-busy; clicked => { Accounts.link-open(); } }
+            }
+        }
+    }
+}
+
+component Note inherits Text {
+    font-size: 13px;
+    color: Theme.on-surface-variant;
+    wrap: word-wrap;
+}
+
+component Heading inherits Text {
+    font-size: 24px;
+    font-weight: 700;
+    color: Theme.on-surface;
+}
+
+component SheetStatus inherits VerticalLayout {
+    spacing: 8px;
+    if Accounts.sheet-error != "": Text {
+        text: Accounts.sheet-error;
+        font-size: 13px;
+        color: Theme.error;
+        wrap: word-wrap;
+    }
+    if Accounts.sheet-busy: HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Spinner { size: 24px; }
+        Text {
+            text: "Working";
+            font-size: 13px;
+            color: Theme.on-surface-variant;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component GoogleSheet inherits VerticalLayout {
+    spacing: 12px;
+    Heading { text: "Sign in with Google"; }
+    Note { text: "1. Sign in to YouTube Music in your browser.  2. Pick that browser below, and korimako copies only its youtube.com cookies."; }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Open Google sign-in"; icon: Icon.open-in-new; h: 40px; clicked => { Accounts.google-web(); } }
+    }
+    if Accounts.browsers.length == 0: Note { text: "No supported browser was found. Import a cookies.txt file instead."; }
+    if Accounts.browsers.length > 0: Rectangle {
+        height: ceil(Accounts.browsers.length / 3) * 44px - 8px;
+        for name[i] in Accounts.browsers: Button {
+            x: mod(i, 3) * (parent.width + 8px) / 3;
+            y: floor(i / 3) * 44px;
+            width: (parent.width - 16px) / 3;
+            text: name;
+            kind: "tonal";
+            h: 36px;
+            enabled: !Accounts.sheet-busy;
+            clicked => { Accounts.google-browser(i); }
+        }
+    }
+    Note { text: "Or enter the path of a cookies.txt file, or paste a Cookie header. Cookies taken from a private window you then close last longest."; }
+    f := Field {
+        h: 48px;
+        placeholder: "~/Downloads/cookies.txt";
+        accepted(t) => { Accounts.google-text(t); }
+    }
+    Note { text: "These cookies give full access to your Google account. They stay on this computer and are only used to read your library."; }
+    SheetStatus { }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Cancel"; kind: "text"; h: 40px; clicked => { Accounts.close-sheet(); } }
+        Button { text: "Import cookies"; h: 40px; enabled: !Accounts.sheet-busy && f.text != ""; clicked => { Accounts.google-text(f.text); } }
+    }
+}
+
+component SpotifySheet inherits VerticalLayout {
+    spacing: 12px;
+    Heading { text: "Log in to Spotify"; }
+    Note { text: "Spotify only lets apps you register yourself read your library, and the app's owner needs Premium."; }
+    Note { text: "1. Create an app in the Spotify dashboard and choose Web API.\n2. Add the redirect URI below.\n3. Under User Management, add your Spotify account.\n4. Paste the app's Client ID here."; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: "Open dashboard"; icon: Icon.open-in-new; kind: "tonal"; h: 40px; clicked => { Accounts.spotify-dashboard(); } }
+        Button { text: "Copy redirect URI"; icon: Icon.content-copy; kind: "outlined"; h: 40px; clicked => { Accounts.spotify-copy-redirect(); } }
+    }
+    Note { text: Accounts.spotify-redirect; }
+    f := Field {
+        h: 48px;
+        placeholder: "Client ID";
+        text: Accounts.spotify-client-id;
+        accepted(t) => { Accounts.spotify-login(t); }
+    }
+    SheetStatus { }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Cancel"; kind: "text"; h: 40px; clicked => { Accounts.close-sheet(); } }
+        Button { text: "Log in"; h: 40px; enabled: f.text != ""; clicked => { Accounts.spotify-login(f.text); } }
+    }
+}
+
+component LinkSheet inherits VerticalLayout {
+    spacing: 12px;
+    Heading { text: "Import a playlist"; }
+    Note { text: "Paste a Spotify playlist link, or the path of a CSV file from Exportify or TuneMyMusic. Without logging in, a link gives the first 100 songs; a CSV has no limit."; }
+    f := Field {
+        h: 48px;
+        placeholder: "https://open.spotify.com/playlist/…";
+        accepted(t) => { Accounts.link-import(t); }
+        init => { self.focus-input(); }
+    }
+    SheetStatus { }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Cancel"; kind: "text"; h: 40px; clicked => { Accounts.close-sheet(); } }
+        Button { text: "Import"; h: 40px; enabled: f.text != ""; clicked => { Accounts.link-import(f.text); } }
+    }
+}
+
+component PickSheet inherits VerticalLayout {
+    in property <length> list-height;
+    spacing: 12px;
+    Heading { text: Accounts.pick-title; }
+    Note { text: "Choose what to import. Importing again adds new songs and removes nothing."; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: "Select all"; kind: "tonal"; h: 36px; clicked => { Accounts.pick-all(true); } }
+        Button { text: "Select none"; kind: "outlined"; h: 36px; clicked => { Accounts.pick-all(false); } }
+    }
+    ListView {
+        height: min(list-height, Accounts.pick-items.length * 52px);
+        for item[i] in Accounts.pick-items: Rectangle {
+            height: 52px;
+            border-radius: 12px;
+            StateLayer {
+                border-radius: 12px;
+                hovered: ta.has-hover;
+                pressed: ta.pressed;
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 14px;
+                Rectangle {
+                    width: 22px;
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 6px;
+                        background: item.selected ? Theme.primary : transparent;
+                        border-width: item.selected ? 0 : 2px;
+                        border-color: Theme.outline;
+                        if item.selected: Ic {
+                            glyph: Icon.check;
+                            size: 18px;
+                            color: Theme.on-primary;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: item.title;
+                        font-size: 14px;
+                        color: Theme.on-surface;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: item.subtitle;
+                        font-size: 12px;
+                        color: Theme.on-surface-variant;
+                        overflow: elide;
+                    }
+                }
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Accounts.pick-toggle(i); }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Cancel"; kind: "text"; h: 40px; clicked => { Accounts.close-sheet(); } }
+        Button { text: "Import " + Accounts.pick-count; h: 40px; enabled: Accounts.pick-count > 0; clicked => { Accounts.pick-import(); } }
+    }
+}
+
+export component AccountSheet inherits Rectangle {
+    background: #00000099;
+    TouchArea {
+        clicked => { Accounts.close-sheet(); }
+    }
+    Rectangle {
+        width: 520px;
+        height: body.preferred-height;
+        border-radius: 28px;
+        background: Theme.surface-container-high;
+        TouchArea { }
+        body := VerticalLayout {
+            padding: 24px;
+            if Accounts.sheet == 1: GoogleSheet { }
+            if Accounts.sheet == 2: SpotifySheet { }
+            if Accounts.sheet == 3: LinkSheet { }
+            if Accounts.sheet == 4: PickSheet { list-height: root.height - 280px; }
+        }
+    }
+}

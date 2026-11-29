@@ -42,7 +42,8 @@ impl Library {
              CREATE TABLE IF NOT EXISTS saved (kind TEXT NOT NULL, id TEXT NOT NULL, title TEXT, subtitle TEXT, cover TEXT, ts INTEGER NOT NULL, PRIMARY KEY(kind, id));
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS downloads (id TEXT PRIMARY KEY, path TEXT NOT NULL, size INTEGER NOT NULL, ts INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS skips (id TEXT NOT NULL, ts INTEGER NOT NULL);",
+             CREATE TABLE IF NOT EXISTS skips (id TEXT NOT NULL, ts INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS imports (source TEXT PRIMARY KEY, pid INTEGER NOT NULL);",
         )?;
         let covers = dir.join("covers");
         std::fs::create_dir_all(&covers)?;
@@ -53,11 +54,7 @@ impl Library {
     }
 
     pub fn put(&self, t: &Track) {
-        let db = self.db.lock().unwrap();
-        let _ = db.execute(
-            "INSERT INTO tracks (id, json, local) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
-            params![t.id, serde_json::to_string(t).unwrap_or_default(), t.is_local() as i64],
-        );
+        let _ = put_in(&self.db.lock().unwrap(), t);
     }
 
     pub fn get(&self, id: &str) -> Option<Track> {
@@ -240,8 +237,76 @@ impl Library {
         );
     }
 
+    pub fn import_playlist(&self, source: &str, name: &str, tracks: &[Track]) -> Result<usize> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let known: Option<i64> = tx
+            .query_row(
+                "SELECT p.id FROM imports i JOIN playlists p ON p.id = i.pid WHERE i.source = ?1",
+                [source],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let pid = match known {
+            Some(p) => p,
+            None => {
+                tx.execute(
+                    "INSERT INTO playlists (name, ts) VALUES (?1, ?2)",
+                    params![name, now()],
+                )?;
+                let p = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT OR REPLACE INTO imports (source, pid) VALUES (?1, ?2)",
+                    params![source, p],
+                )?;
+                p
+            }
+        };
+        let mut pos: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(pos), -1) + 1 FROM playlist_items WHERE pid = ?1",
+            [pid],
+            |r| r.get(0),
+        )?;
+        let mut added = 0;
+        for t in tracks {
+            put_in(&tx, t)?;
+            let n = tx.execute(
+                "INSERT INTO playlist_items (pid, pos, id) SELECT ?1, ?2, ?3
+                 WHERE NOT EXISTS (SELECT 1 FROM playlist_items WHERE pid = ?1 AND id = ?3)",
+                params![pid, pos, t.id],
+            )?;
+            pos += n as i64;
+            added += n;
+        }
+        if added > 0 {
+            tx.execute(
+                "UPDATE playlists SET ts = ?2 WHERE id = ?1",
+                params![pid, now()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    pub fn import_likes(&self, tracks: &[Track]) -> Result<usize> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let start = now();
+        let mut added = 0;
+        for (i, t) in tracks.iter().enumerate() {
+            put_in(&tx, t)?;
+            added += tx.execute(
+                "INSERT OR IGNORE INTO likes (id, ts) VALUES (?1, ?2)",
+                params![t.id, start - i as i64],
+            )?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
     pub fn delete_playlist(&self, id: i64) {
         let db = self.db.lock().unwrap();
+        let _ = db.execute("DELETE FROM imports WHERE pid = ?1", [id]);
         let _ = db.execute("DELETE FROM playlist_items WHERE pid = ?1", [id]);
         let _ = db.execute("DELETE FROM playlists WHERE id = ?1", [id]);
     }
@@ -536,6 +601,13 @@ impl Library {
     }
 }
 
+fn put_in(db: &Connection, t: &Track) -> rusqlite::Result<usize> {
+    db.execute(
+        "INSERT INTO tracks (id, json, local) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+        params![t.id, serde_json::to_string(t).unwrap_or_default(), t.is_local() as i64],
+    )
+}
+
 fn fnv(s: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() {
@@ -543,4 +615,65 @@ fn fnv(s: &str) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn t(id: &str) -> Track {
+        Track {
+            id: id.into(),
+            title: id.into(),
+            ..Default::default()
+        }
+    }
+
+    fn ids(v: Vec<Track>) -> Vec<String> {
+        v.into_iter().map(|t| t.id).collect()
+    }
+
+    fn open(name: &str) -> (Library, PathBuf) {
+        let d = std::env::temp_dir().join(format!("korimako-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        (Library::open(&d).unwrap(), d)
+    }
+
+    #[test]
+    fn importing_again_merges() {
+        let (lib, d) = open("import");
+        assert_eq!(
+            lib.import_playlist("s:1", "Mix", &[t("b"), t("a"), t("b")])
+                .unwrap(),
+            2
+        );
+        let pid = lib.playlists()[0].id;
+        lib.rename_playlist(pid, "Mine");
+        lib.add_to_playlist(pid, &t("own"));
+        assert_eq!(
+            lib.import_playlist("s:1", "Mix", &[t("a"), t("c")])
+                .unwrap(),
+            1
+        );
+        assert_eq!(lib.playlists().len(), 1);
+        assert_eq!(lib.playlists()[0].name, "Mine");
+        assert_eq!(ids(lib.playlist_tracks(pid)), ["b", "a", "own", "c"]);
+        lib.delete_playlist(pid);
+        assert_eq!(lib.import_playlist("s:1", "Mix", &[t("a")]).unwrap(), 1);
+        assert_eq!(lib.playlists()[0].name, "Mix");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn imported_likes_keep_their_order() {
+        let (lib, d) = open("likes");
+        assert_eq!(
+            lib.import_likes(&[t("new"), t("mid"), t("old")]).unwrap(),
+            3
+        );
+        assert_eq!(ids(lib.liked()), ["new", "mid", "old"]);
+        assert_eq!(lib.import_likes(&[t("old"), t("new")]).unwrap(), 0);
+        assert_eq!(ids(lib.liked()), ["new", "mid", "old"]);
+        std::fs::remove_dir_all(d).unwrap();
+    }
 }

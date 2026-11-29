@@ -2,12 +2,13 @@ import { Theme, Motion } from "theme.slint";
 import { Icon } from "icons.slint";
 import { Shape } from "shapes.slint";
 import { TrackData, CardData, ShelfData, PlaylistData, LyricLine, GenreData } from "types.slint";
-import { Ic, IconButton, Button, Chip, Cover, Spinner, WavySlider, LineSlider, PlayButton, Switch, TrackRow, CardTile, SectionTitle, Shelf, NavItem, Field, Card, StateLayer } from "widgets.slint";
+import { Ic, IconButton, Button, Chip, Cover, Spinner, WavySlider, LineSlider, PlayButton, Switch, TrackRow, CardTile, SectionTitle, Shelf, NavItem, Field, Card, StateLayer, SettingRow } from "widgets.slint";
+import { Accounts, AccountsCard, AccountSheet, ImportStatus } from "accounts.slint";
 import { ScrollView, ListView } from "std-widgets.slint";
 import "fonts/icons.ttf";
 import "fonts/icons-fill.ttf";
 
-export { Theme }
+export { Theme, Accounts }
 
 export global App {
     in-out property <int> page: 0;
@@ -1155,6 +1156,12 @@ component LibraryPage inherits Page {
                 text: "Tap the heart on any song and it lands here";
             }
             if App.lib-tab == 0: TrackList { tracks: App.liked; source: "liked"; }
+            if App.lib-tab == 1: HorizontalLayout {
+                padding-left: 8px;
+                alignment: start;
+                Button { text: "Import from Spotify or YouTube Music"; icon: Icon.playlist-add; kind: "tonal"; clicked => { App.navigate(3); } }
+            }
+            if App.lib-tab == 1 && (Accounts.import-busy || Accounts.import-report != ""): ImportStatus { }
             if App.lib-tab == 1: PlaylistGrid { }
             if App.lib-tab == 2 && App.saved.length == 0: Centered {
                 icon: Icon.album;
@@ -1221,39 +1228,6 @@ component LibraryPage inherits Page {
             if App.lib-tab == 5: TrackList { tracks: App.downloads; source: "downloads"; }
         }
     }
-}
-
-component SettingRow inherits HorizontalLayout {
-    in property <string> icon;
-    in property <string> title;
-    in property <string> text;
-    padding: 16px;
-    padding-left: 20px;
-    spacing: 18px;
-    min-height: 72px;
-    Ic {
-        glyph: icon;
-        color: Theme.on-surface-variant;
-        width: 24px;
-    }
-    VerticalLayout {
-        alignment: center;
-        spacing: 2px;
-        horizontal-stretch: 1;
-        Text {
-            text: title;
-            font-size: 16px;
-            font-weight: 600;
-            color: Theme.on-surface;
-        }
-        if text != "": Text {
-            text: text;
-            font-size: 13px;
-            color: Theme.on-surface-variant;
-            wrap: word-wrap;
-        }
-    }
-    @children
 }
 
 component SettingsPage inherits Page {
@@ -1433,6 +1407,18 @@ horizontal-stretch: 0;
                     }
                 }
             }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-top: 8px;
+                Text {
+                    text: "Accounts and import";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Theme.primary;
+                }
+            }
+            AccountsCard { }
+            if Accounts.import-busy || Accounts.import-report != "": ImportStatus { }
             HorizontalLayout {
                 padding-left: 8px;
                 padding-top: 8px;
@@ -2277,6 +2263,7 @@ export component AppWindow inherits Window {
             }
             if e.text == Key.Escape {
                 if App.menu-open { App.menu-open = false; return accept; }
+                if Accounts.sheet != 0 { Accounts.close-sheet(); return accept; }
                 if App.dialog-open { App.dialog-open = false; return accept; }
                 if App.np-open { App.open-now-playing(false); return accept; }
                 if App.can-back { App.back(); return accept; }
@@ -2432,5 +2419,6 @@ export component AppWindow inherits Window {
     }
 
     if App.menu-open: Menu { }
+    if Accounts.sheet != 0: AccountSheet { }
     if App.dialog-open: Dialog { }
 }
