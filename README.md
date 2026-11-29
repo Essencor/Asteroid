@@ -1,8 +1,9 @@
 # korimako
 
-A music player for Linux and Windows that streams from YouTube Music without an account, ads or tracking.
+A music player for Linux and Windows that streams from YouTube Music without an account, ads or tracking. Signing in is optional and only used to import your library.
 
 - Search songs, albums, artists and playlists, with a home page built from what you play
+- Import liked songs and playlists from YouTube Music or Spotify
 - Download songs to play offline, and play your own music folder
 - Synced lyrics from LRCLIB, word by word where available
 - Colours taken from the album art, and an optional cava visualizer on Linux
@@ -38,6 +39,31 @@ YouTube only hands out full-length streams through [yt-dlp](https://github.com/y
 
 Optional: `cava` for the visualizer, and `wl-clipboard` or `xclip` for copying links.
 
+## Importing your library
+
+Everything here is under Settings, in Accounts and import. Imported songs go into korimako's own liked songs and playlists. Importing again adds new songs and removes nothing.
+
+### YouTube Music
+
+Sign in to [YouTube Music](https://music.youtube.com) in your browser, then choose that browser in korimako. It uses yt-dlp to read the browser's cookies and keeps only those for youtube.com. You can also give it a `cookies.txt` file or paste a `Cookie` header. On Windows, Chrome and other Chromium browsers usually lock their cookies, so use Firefox or a `cookies.txt` file.
+
+The cookies give full access to your Google account. They are stored in the `google` folder next to your library until you sign out, and are only used to read your library. Search and playback stay signed out. YouTube replaces cookies while you keep browsing, so a sign-in can expire. Cookies from a private window that you close straight afterwards last longest.
+
+### Spotify
+
+Without logging in, paste a public playlist link to import its first 100 songs, or give the path of a CSV from [Exportify](https://exportify.net) or TuneMyMusic.
+
+To import private playlists and Liked Songs, you need your own Spotify app, because Spotify limits new apps to five listed users and requires the owner to have Premium:
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and choose Web API.
+2. Add the redirect URI `http://127.0.0.1:43821/callback`.
+3. Under User Management, add your Spotify account.
+4. In korimako, choose Log in and paste the app's Client ID.
+
+korimako asks only for read access. Spotify lists the songs of playlists you own or collaborate on; for playlists you follow, only the first 100 public songs can be read. Spotify logins expire after six months.
+
+Each Spotify song is searched for on YouTube Music. Songs that can't be matched are skipped, and you can copy the list of them after the import.
+
 ## Build from source
 
 You need Rust 1.95 or newer, libmpv (mpv 0.35 or newer), fontconfig, freetype, libxkbcommon, sqlite and dbus development files.
@@ -48,6 +74,8 @@ cargo build --release
 ```
 
 Last.fm scrobbling needs an API key at build time: set `KORIMAKO_LASTFM_KEY` and `KORIMAKO_LASTFM_SECRET`. Without them the Last.fm row says it is not available in this build.
+
+Setting `KORIMAKO_SPOTIFY_ID` at build time fills in a Spotify Client ID.
 
 To build the AppImage, or cross-build the Windows zip, in a Debian 12 container:
 
@@ -62,4 +90,4 @@ Your library, settings and downloads are in `~/.local/share/korimako`. Cover art
 
 ## License
 
-GPL-3.0. korimako is not affiliated with YouTube or Google.
+GPL-3.0. korimako is not affiliated with YouTube, Google or Spotify.

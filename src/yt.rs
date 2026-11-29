@@ -358,6 +358,22 @@ impl Yt {
         .await
     }
 
+    pub async fn search_songs(&self, q: &str) -> Result<Vec<Track>> {
+        guarded(async move {
+            let r = self.rp.query().music_search_tracks(q).await?;
+            Ok(r.items.items.iter().map(track).collect())
+        })
+        .await
+    }
+
+    pub async fn search_videos(&self, q: &str) -> Result<Vec<Track>> {
+        guarded(async move {
+            let r = self.rp.query().music_search_videos(q).await?;
+            Ok(r.items.items.iter().map(track).collect())
+        })
+        .await
+    }
+
     pub async fn find_album(&self, artist: &str, title: &str) -> Result<Option<Card>> {
         guarded(async move {
             let r = self
@@ -910,7 +926,7 @@ async fn guard<T: Default>(f: impl std::future::Future<Output = T>) -> T {
         .unwrap_or_default()
 }
 
-async fn guarded<T>(f: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+pub(crate) async fn guarded<T>(f: impl std::future::Future<Output = Result<T>>) -> Result<T> {
     use futures_util::FutureExt;
     std::panic::AssertUnwindSafe(f)
         .catch_unwind()

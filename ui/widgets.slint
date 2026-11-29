@@ -820,3 +820,36 @@ export component Card inherits Rectangle {
     border-radius: 28px;
     background: Theme.surface-container;
 }
+
+export component SettingRow inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> text;
+    padding: 16px;
+    padding-left: 20px;
+    spacing: 18px;
+    min-height: 72px;
+    Ic {
+        glyph: icon;
+        color: Theme.on-surface-variant;
+        width: 24px;
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text {
+            text: title;
+            font-size: 16px;
+            font-weight: 600;
+            color: Theme.on-surface;
+        }
+        if text != "": Text {
+            text: text;
+            font-size: 13px;
+            color: Theme.on-surface-variant;
+            wrap: word-wrap;
+        }
+    }
+    @children
+}

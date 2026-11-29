@@ -4,6 +4,7 @@ slint::include_modules!();
 
 #[cfg(feature = "demo")]
 mod demo;
+mod importer;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -3641,6 +3642,7 @@ fn main() -> anyhow::Result<()> {
     set_recent(&ui, &recent);
     default_scheme(&ui);
     wire(&ui);
+    importer::setup(&ui);
     refresh_playlists(&ui);
     dl_status(&ui);
 
