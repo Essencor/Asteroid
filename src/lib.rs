@@ -18,6 +18,7 @@ pub mod player;
 pub mod proxy;
 pub mod reco;
 pub mod tools;
+pub mod update;
 pub mod viz;
 pub mod warp;
 pub mod yt;

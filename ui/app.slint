@@ -117,6 +117,12 @@ export global App {
     in-out property <bool> discord-on;
     in-out property <int> discord-state: 0;
     in-out property <string> version: "0.1.0";
+    in-out property <bool> update-supported;
+    in-out property <string> update-note;
+    in-out property <bool> update-ready;
+    in-out property <bool> update-busy;
+    callback check-update();
+    callback apply-update();
 
     in-out property <string> toast;
     in-out property <bool> toast-visible;
@@ -1605,6 +1611,29 @@ horizontal-stretch: 0;
                             font-size: 13px;
                             color: Theme.on-surface-variant;
                             wrap: word-wrap;
+                        }
+                        if App.update-note != "": Text {
+                            text: App.update-note;
+                            font-size: 13px;
+                            color: App.update-ready ? Theme.primary : Theme.on-surface-variant;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if App.update-supported: VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            text: App.update-ready ? "Restart to update" : App.update-busy ? "Checking…" : "Check for updates";
+                            kind: App.update-ready ? "filled" : "outlined";
+                            enabled: !App.update-busy || App.update-ready;
+                            h: 40px;
+                            clicked => {
+                                if (App.update-ready) {
+                                    App.apply-update();
+                                } else if (!App.update-busy) {
+                                    App.check-update();
+                                }
+                            }
                         }
                     }
                 }

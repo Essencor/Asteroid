@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -253,6 +254,68 @@ fn toast(msg: impl Into<String>) {
         if st(|s| s.toast_serial) == serial {
             with_ui(|ui| ui.global::<App>().set_toast_visible(false));
         }
+    });
+}
+
+static UPDATING: AtomicBool = AtomicBool::new(false);
+
+fn update_check(manual: bool) {
+    let Some(k) = korimako::update::kind() else {
+        return;
+    };
+    if UPDATING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    later(move |ui| {
+        let a = ui.global::<App>();
+        a.set_update_busy(true);
+        if manual {
+            a.set_update_note("Checking for updates…".into());
+        }
+    });
+    spawn(async move {
+        let r: anyhow::Result<Option<String>> = async {
+            let v = korimako::update::latest().await?;
+            if !korimako::update::newer(&v, VERSION) {
+                return Ok(None);
+            }
+            let note = format!("Downloading korimako {v}…");
+            later(move |ui| ui.global::<App>().set_update_note(note.into()));
+            korimako::update::install(&k, &v).await?;
+            Ok(Some(v))
+        }
+        .await;
+        later(move |ui| {
+            let a = ui.global::<App>();
+            a.set_update_busy(false);
+            match r {
+                Ok(Some(v)) => {
+                    a.set_update_ready(true);
+                    a.set_update_note(
+                        format!("korimako {v} is ready. Restart to start using it.").into(),
+                    );
+                    toast(format!(
+                        "korimako {v} is ready. Restart from Settings to update"
+                    ));
+                }
+                Ok(None) => {
+                    UPDATING.store(false, Ordering::SeqCst);
+                    a.set_update_note(if manual {
+                        "You're on the latest version".into()
+                    } else {
+                        "".into()
+                    });
+                }
+                Err(e) => {
+                    UPDATING.store(false, Ordering::SeqCst);
+                    a.set_update_note(if manual {
+                        format!("Couldn't check for updates ({e})").into()
+                    } else {
+                        "".into()
+                    });
+                }
+            }
+        });
     });
 }
 
@@ -3697,6 +3760,30 @@ fn main() -> anyhow::Result<()> {
     presence_update();
 
     connect(warp_on);
+    korimako::update::cleanup();
+    a.set_update_supported(korimako::update::kind().is_some());
+    a.on_check_update(|| update_check(true));
+    a.on_apply_update(|| {
+        if let Some(v) = &ctx().viz {
+            v.stop();
+        }
+        ctx().player.send(Cmd::Stop);
+        if let Err(e) = korimako::update::restart() {
+            toast(format!(
+                "Couldn't restart ({e}). Close and reopen korimako to update"
+            ));
+        }
+    });
+    if korimako::update::kind().is_some() {
+        slint::Timer::single_shot(Duration::from_secs(20), || update_check(false));
+        let t = slint::Timer::default();
+        t.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(6 * 3600),
+            || update_check(false),
+        );
+        std::mem::forget(t);
+    }
     #[cfg(feature = "demo")]
     if let Ok(script) = std::env::var("KORIMAKO_DEMO") {
         let out = PathBuf::from(std::env::var("KORIMAKO_SHOTS").unwrap_or_else(|_| ".".into()));
