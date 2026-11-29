@@ -168,12 +168,11 @@ impl Session {
             p.SetTitle(&HSTRING::from(m.title.as_str()))?;
             p.SetArtist(&HSTRING::from(m.artists.join(", ").as_str()))?;
             p.SetAlbumTitle(&HSTRING::from(m.album.as_str()))?;
-            if m.art.starts_with("http") {
-                if let Ok(uri) = Uri::CreateUri(&HSTRING::from(m.art.as_str())) {
-                    if let Ok(r) = RandomAccessStreamReference::CreateFromUri(&uri) {
-                        let _ = u.SetThumbnail(&r);
-                    }
-                }
+            if m.art.starts_with("http")
+                && let Ok(uri) = Uri::CreateUri(&HSTRING::from(m.art.as_str()))
+                && let Ok(r) = RandomAccessStreamReference::CreateFromUri(&uri)
+            {
+                let _ = u.SetThumbnail(&r);
             }
             u.Update()?;
             self.last_pos = None;
