@@ -34,14 +34,14 @@ export CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++-posix
 export AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar
 export WINDRES=x86_64-w64-mingw32-windres
 export RUSTFLAGS="-L native=$mpv -C target-feature=+crt-static"
-cargo build --release --locked --target "$target"
+cargo build --release --locked --workspace --target "$target"
 out=${CARGO_TARGET_DIR:-$root/target}/$target/release
 
 pkg=$root/dist/korimako
 rm -rf "$pkg"
 mkdir -p "$pkg"
-cp "$out/korimako.exe" "$pkg/"
-x86_64-w64-mingw32-strip "$pkg/korimako.exe"
+cp "$out/korimako.exe" "$out/korimako-login.exe" "$pkg/"
+x86_64-w64-mingw32-strip "$pkg/korimako.exe" "$pkg/korimako-login.exe"
 cp "$mpv/libmpv-2.dll" "$pkg/"
 cp README.md LICENSE "$pkg/"
 cd "$root/dist"

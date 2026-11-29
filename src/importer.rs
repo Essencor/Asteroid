@@ -169,6 +169,44 @@ fn google_text(ui: &AppWindow, input: &str) {
     );
 }
 
+fn google_webkit(ui: &AppWindow) {
+    let Some(tool) = Account::login_tool() else {
+        ui.global::<Accounts>().set_sheet_error(
+            "The sign-in window (korimako-login) isn't installed next to korimako".into(),
+        );
+        return;
+    };
+    let dir = account().path().to_path_buf();
+    let jar = account().cookie_file();
+    let socks = ctx().hub.net().socks;
+    sheet_task(
+        ui,
+        async move {
+            let out = tokio::process::Command::new(tool)
+                .arg(&dir)
+                .stdin(std::process::Stdio::null())
+                .kill_on_drop(true)
+                .output()
+                .await?;
+            match out.status.code() {
+                Some(0) => {}
+                Some(1) => anyhow::bail!("The sign-in window was closed before you finished"),
+                _ => {
+                    let why = String::from_utf8_lossy(&out.stderr);
+                    anyhow::bail!(
+                        "The sign-in window couldn't open: {}",
+                        why.lines().last().unwrap_or("unknown error")
+                    )
+                }
+            }
+            let text = tokio::fs::read_to_string(&jar).await?;
+            let header = google::cookie_header(&text)?;
+            account().sign_in(&header, socks).await
+        },
+        google_signed_in,
+    );
+}
+
 fn google_sign_out(ui: &AppWindow) {
     if state(|s| s.job.is_some() && s.job_google) {
         cancel_import(ui);
@@ -657,7 +695,7 @@ pub fn setup(ui: &AppWindow) {
             .set_browsers(ModelRc::new(VecModel::from(names)));
         open_sheet(ui, 1);
     });
-    on!(on_google_web, |_ui| { open_url(google::SIGN_IN_URL) });
+    on!(on_google_web, |ui| { google_webkit(ui) });
     on!(on_google_browser, |ui, i: i32| {
         google_browser(ui, i as usize)
     });

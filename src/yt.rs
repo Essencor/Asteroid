@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -38,13 +39,35 @@ pub fn ytdlp_bin() -> Option<std::path::PathBuf> {
     crate::tools::ytdlp()
 }
 
+static COPIES: AtomicU64 = AtomicU64::new(0);
+
+struct TempCookies(PathBuf);
+
+impl Drop for TempCookies {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn temp_cookies(src: &Path) -> Result<TempCookies> {
+    let n = COPIES.fetch_add(1, Ordering::Relaxed);
+    let dst = src.with_file_name(format!("ytdlp-{}-{n}.txt", std::process::id()));
+    std::fs::copy(src, &dst)?;
+    Ok(TempCookies(dst))
+}
+
 pub async fn ytdlp_stream(
     id: &str,
     proxy: Option<SocketAddr>,
     itag: Option<u32>,
+    cookies: Option<&Path>,
 ) -> Result<Stream> {
     let bin = ytdlp_bin().ok_or_else(|| anyhow!("yt-dlp is not installed"))?;
+    let copy = cookies.map(temp_cookies).transpose()?;
     let mut cmd = tokio::process::Command::new(bin);
+    if let Some(c) = &copy {
+        cmd.arg("--cookies").arg(&c.0);
+    }
     let fmt = match itag {
         Some(i) => format!("{i}/bestaudio[acodec=opus]/bestaudio/best"),
         None => "bestaudio[acodec=opus]/bestaudio/best".to_string(),

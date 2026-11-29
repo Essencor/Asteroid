@@ -107,7 +107,7 @@ export component AccountsCard inherits Card {
         SettingRow {
             icon: Accounts.google-state == 2 ? Icon.link : Icon.link-off;
             title: "YouTube Music";
-            text: Accounts.google-state == 2 ? "Signed in. Search and playback stay anonymous" : "Sign in with Google to import your library";
+            text: Accounts.google-state == 2 ? "Signed in. Full songs play with your account" : "Sign in with Google to import your library";
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 8px;
@@ -226,7 +226,7 @@ component SheetStatus inherits VerticalLayout {
 component GoogleSheet inherits VerticalLayout {
     spacing: 12px;
     Heading { text: "Sign in with Google"; }
-    Note { text: "1. Sign in to YouTube Music in your browser.  2. Pick that browser below, and korimako copies only its youtube.com cookies."; }
+    Note { text: "Sign in to YouTube Music in the window that opens. korimako keeps only the youtube.com cookies it needs. Or pick a browser you are already signed in to, below."; }
     HorizontalLayout {
         alignment: start;
         Button { text: "Open Google sign-in"; icon: Icon.open-in-new; h: 40px; clicked => { Accounts.google-web(); } }
@@ -252,7 +252,7 @@ component GoogleSheet inherits VerticalLayout {
         placeholder: "~/Downloads/cookies.txt";
         accepted(t) => { Accounts.google-text(t); }
     }
-    Note { text: "These cookies give full access to your Google account. They stay on this computer and are only used to read your library."; }
+    Note { text: "These cookies give full access to your Google account. They stay on this computer and are only used to read your library and to play full songs with yt-dlp."; }
     SheetStatus { }
     HorizontalLayout {
         alignment: end;

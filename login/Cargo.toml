@@ -1,0 +1,13 @@
+[package]
+name = "korimako-login"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Sign-in window for korimako, reads the YouTube cookies after signing in to Google"
+license = "GPL-3.0-only"
+repository = "https://github.com/Fiordland-Linux/korimako"
+publish = false
+
+[dependencies]
+tao = "0.38"
+wry = "0.58"
