@@ -92,9 +92,11 @@ impl Hub {
             .or_default()
             .clone();
         let socks = self.net().socks;
+        let cookies = crate::google::Account::new(&self.dir).cookie_file();
+        let cookies = cookies.is_file().then_some(cookies);
         let r = cell
             .get_or_init(|| async move {
-                ytdlp_stream(id, socks, itag)
+                ytdlp_stream(id, socks, itag, cookies.as_deref())
                     .await
                     .map_err(|e| e.to_string())
             })

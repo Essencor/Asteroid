@@ -45,9 +45,9 @@ Everything here is under Settings, in Accounts and import. Imported songs go int
 
 ### YouTube Music
 
-Sign in to [YouTube Music](https://music.youtube.com) in your browser, then choose that browser in korimako. It uses yt-dlp to read the browser's cookies and keeps only those for youtube.com. You can also give it a `cookies.txt` file or paste a `Cookie` header. On Windows, Chrome and other Chromium browsers usually lock their cookies, so use Firefox or a `cookies.txt` file.
+Choose Sign in and a small window opens on Google's sign-in page for YouTube Music. Sign in there and the window closes by itself. It keeps only the youtube.com cookies. The window is `korimako-login`, which runs WebKitGTK on Linux and WebView2 on Windows, and it must sit next to `korimako`. Alternatively, pick a browser you are already signed in to, give a `cookies.txt` file, or paste a `Cookie` header. On Windows, Chrome and other Chromium browsers usually lock their cookies, so use Firefox or a `cookies.txt` file.
 
-The cookies give full access to your Google account. They are stored in the `google` folder next to your library until you sign out, and are only used to read your library. Search and playback stay signed out. YouTube replaces cookies while you keep browsing, so a sign-in can expire. Cookies from a private window that you close straight afterwards last longest.
+The cookies give full access to your Google account. They are stored in the `google` folder next to your library until you sign out. korimako uses them to read your library and passes them to yt-dlp to play full songs, while search and browsing stay signed out. yt-dlp works on a copy of the cookies, so the copy's refreshed values aren't saved back. YouTube replaces cookies while you keep browsing, so a sign-in can expire; sign in again when that happens.
 
 ### Spotify
 
@@ -66,7 +66,7 @@ Each Spotify song is searched for on YouTube Music. Songs that can't be matched 
 
 ## Build from source
 
-You need Rust 1.95 or newer, libmpv (mpv 0.35 or newer), fontconfig, freetype, libxkbcommon, sqlite and dbus development files.
+You need Rust 1.95 or newer, libmpv (mpv 0.35 or newer), fontconfig, freetype, libxkbcommon, sqlite and dbus development files. On Linux you also need WebKitGTK 4.1 development files (`libwebkit2gtk-4.1-dev`). Build everything with `cargo build --release --workspace` so that `korimako-login` is built alongside `korimako`.
 
 ```
 cargo build --release

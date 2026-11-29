@@ -7,6 +7,9 @@ description = "A music player that streams from YouTube Music without an account
 license = "GPL-3.0-only"
 repository = "https://github.com/Fiordland-Linux/korimako"
 
+[workspace]
+members = ["login"]
+
 [dependencies]
 libc = "0.2"
 anyhow = "1.0.105"

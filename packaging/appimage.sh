@@ -10,14 +10,14 @@ if [ -z "${SKIP_DEPS:-}" ]; then
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates file git \
     libmpv-dev libfontconfig-dev libfreetype-dev libxkbcommon-dev libsqlite3-dev libdbus-1-dev \
-    libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libegl-dev >/dev/null
+    libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libegl-dev libwebkit2gtk-4.1-dev >/dev/null
 fi
 if ! command -v cargo >/dev/null; then
   curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null
   . "$HOME/.cargo/env"
 fi
 
-cargo build --release --locked
+cargo build --release --locked --workspace
 target=${CARGO_TARGET_DIR:-$root/target}
 
 mkdir -p "$tools"
@@ -28,6 +28,7 @@ done
 app=$root/dist/AppDir
 rm -rf "$app"
 install -Dm755 "$target/release/korimako" "$app/usr/bin/korimako"
+install -Dm755 "$target/release/korimako-login" "$app/usr/bin/korimako-login"
 install -Dm644 data/korimako.desktop "$app/usr/share/applications/korimako.desktop"
 install -Dm644 data/korimako.png "$app/usr/share/icons/hicolor/256x256/apps/korimako.png"
 install -Dm644 data/korimako.svg "$app/usr/share/icons/hicolor/scalable/apps/korimako.svg"

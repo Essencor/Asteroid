@@ -8,8 +8,6 @@ use rustypipe::client::RustyPipe;
 use crate::model::Track;
 use crate::yt::{best_thumb, client_builder, guarded, track};
 
-pub const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
-
 const LIMIT: usize = 10_000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +33,20 @@ impl Account {
         Account {
             dir: data.join("google"),
         }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn cookie_file(&self) -> PathBuf {
+        self.dir.join("cookies.txt")
+    }
+
+    pub fn login_tool() -> Option<PathBuf> {
+        let me = std::env::current_exe().ok()?;
+        let tool = me.with_file_name(format!("korimako-login{}", std::env::consts::EXE_SUFFIX));
+        tool.is_file().then_some(tool)
     }
 
     pub fn signed_in(&self) -> bool {

@@ -10,11 +10,11 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libmpv-dev libfontconfig-dev libfreetype-dev libxkbcommon-dev libsqlite3-dev libdbus-1-dev
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libmpv-dev libfontconfig-dev libfreetype-dev libxkbcommon-dev libsqlite3-dev libdbus-1-dev libwebkit2gtk-4.1-dev
       - run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
       - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
   windows:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64-posix
       - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable && rustup target add x86_64-pc-windows-gnu
-      - run: cargo clippy --locked --target x86_64-pc-windows-gnu -- -D warnings
+      - run: cargo clippy --locked --workspace --target x86_64-pc-windows-gnu -- -D warnings
         env:
           CC_x86_64_pc_windows_gnu: x86_64-w64-mingw32-gcc-posix
           WINDRES: x86_64-w64-mingw32-windres
