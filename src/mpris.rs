@@ -236,6 +236,9 @@ impl Mpris {
             let _ = g.playback_status_changed(em).await;
         }
         if let Some(m) = meta {
+            if m.id != g.meta.id {
+                g.pos_us = 0;
+            }
             g.meta = m;
             let _ = g.metadata_changed(em).await;
         }
