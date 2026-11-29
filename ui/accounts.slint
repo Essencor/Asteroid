@@ -247,6 +247,7 @@ component GoogleSheet inherits VerticalLayout {
     }
     Note { text: "Or enter the path of a cookies.txt file, or paste a Cookie header. Cookies taken from a private window you then close last longest."; }
     f := Field {
+        rest: Theme.surface-container-highest;
         h: 48px;
         placeholder: "~/Downloads/cookies.txt";
         accepted(t) => { Accounts.google-text(t); }
@@ -274,6 +275,7 @@ component SpotifySheet inherits VerticalLayout {
     }
     Note { text: Accounts.spotify-redirect; }
     f := Field {
+        rest: Theme.surface-container-highest;
         h: 48px;
         placeholder: "Client ID";
         text: Accounts.spotify-client-id;
@@ -293,6 +295,7 @@ component LinkSheet inherits VerticalLayout {
     Heading { text: "Import a playlist"; }
     Note { text: "Paste a Spotify playlist link, or the path of a CSV file from Exportify or TuneMyMusic. Without logging in, a link gives the first 100 songs; a CSV has no limit."; }
     f := Field {
+        rest: Theme.surface-container-highest;
         h: 48px;
         placeholder: "https://open.spotify.com/playlist/…";
         accepted(t) => { Accounts.link-import(t); }

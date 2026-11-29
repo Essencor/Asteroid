@@ -764,13 +764,14 @@ export component Field inherits Rectangle {
     in property <string> placeholder;
     in property <string> icon;
     in property <length> h: 56px;
+    in property <color> rest: Theme.surface-container-high;
     out property <bool> focused: ti.has-focus;
     callback accepted(string);
     callback edited(string);
     callback cleared();
     height: h;
     border-radius: h / 2;
-    background: ti.has-focus ? Theme.surface-container-highest : Theme.surface-container-high;
+    background: ti.has-focus ? Theme.surface-container-highest : rest;
     animate background { duration: 200ms; }
     public function focus-input() { ti.focus(); }
     HorizontalLayout {
@@ -784,6 +785,8 @@ export component Field inherits Rectangle {
         }
         Rectangle {
             horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
             ti := TextInput {
                 width: 100%;
                 vertical-alignment: center;
