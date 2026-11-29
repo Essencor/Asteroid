@@ -35,12 +35,20 @@ install -Dm644 LICENSE "$app/usr/share/licenses/korimako/LICENSE"
 
 version=$(awk -F'"' '/^version/{print $2; exit}' Cargo.toml)
 export APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 LINUXDEPLOY_OUTPUT_VERSION=$version
-"$tools/linuxdeploy" --appdir "$app" \
-  --desktop-file "$app/usr/share/applications/korimako.desktop" \
-  --icon-file "$app/usr/share/icons/hicolor/256x256/apps/korimako.png" \
-  --exclude-library 'libwayland-*' --exclude-library 'libdrm*' --exclude-library 'libgbm*' \
-  --exclude-library 'libvulkan*' --exclude-library 'libEGL*' --exclude-library 'libGL*' \
-  --output appimage >/dev/null
+deploy() {
+  "$tools/linuxdeploy" --appdir "$app" \
+    --desktop-file "$app/usr/share/applications/korimako.desktop" \
+    --icon-file "$app/usr/share/icons/hicolor/256x256/apps/korimako.png" \
+    --exclude-library 'libdrm*' --exclude-library 'libgbm*' \
+    --exclude-library 'libEGL*' --exclude-library 'libGL*' "$@" >/dev/null
+}
+deploy
+libdir=$(dirname "$(ldconfig -p | awk '/libasound.so.2 .*x86-64|libasound.so.2 .*AArch64/{print $NF; exit}')")
+for l in libasound.so.2 libharfbuzz.so.0 libfribidi.so.0 libusb-1.0.so.0 libvulkan.so.1 \
+         libwayland-client.so.0 libwayland-cursor.so.0 libwayland-egl.so.1 libgraphite2.so.3; do
+  [ -e "$app/usr/lib/$l" ] || cp -L "$libdir/$l" "$app/usr/lib/$l"
+done
+deploy --output appimage
 mkdir -p dist
 mv korimako-"$version"-"$arch".AppImage dist/ 2>/dev/null || mv korimako*.AppImage dist/
 ls -la dist
