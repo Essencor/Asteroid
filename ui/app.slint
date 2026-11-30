@@ -1790,6 +1790,7 @@ component MiniPlayer inherits Rectangle {
 component LyricRow inherits Rectangle {
     in property <LyricLine> line;
     in property <length> size;
+    in-out property <int> was: -1;
     callback clicked();
     height: st.preferred-height + 12px;
     opacity: line.state == 1 || line.state == 3 ? 1 : line.state == 0 ? 0.42 : 0.3;
@@ -1835,9 +1836,10 @@ component LyricsView inherits Rectangle {
                 size: root.size;
                 clicked => { App.seek-to(l.t); }
                 changed line => {
-                    if l.state == 1 {
+                    if l.state == 1 && self.was != 1 {
                         fl.content-y = -max(0px, min(self.y - fl.height * 0.28, col.preferred-height - fl.height));
                     }
+                    self.was = l.state;
                 }
             }
             if App.lyrics-source != "": HorizontalLayout {
