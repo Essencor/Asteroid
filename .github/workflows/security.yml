@@ -1,0 +1,15 @@
+name: security
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    uses: Fiordland-Linux/.github/.github/workflows/security.yml@main
+    with:
+      cargo-ignore: RUSTSEC-2026-0620
