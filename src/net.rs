@@ -105,12 +105,17 @@ impl Hub {
         if r.is_err() {
             self.full.lock().unwrap().remove(id);
         }
+        #[cfg(target_os = "android")]
+        match &r {
+            Ok(s) => crate::android_log(&format!("hub ytdlp ok {id} mime={} size={}", s.mime, s.size)),
+            Err(e) => crate::android_log(&format!("hub ytdlp err {id}: {e}")),
+        }
         r.map_err(|e| anyhow!(e))
     }
 
     pub async fn resolve(&self, id: &str, full: bool, itag: Option<u32>) -> Result<Stream> {
         let net = self.net();
-        let s = if full || self.needs_ytdlp.lock().unwrap().contains(id) {
+        let s = if (full || self.needs_ytdlp.lock().unwrap().contains(id)) && ytdlp_bin().is_some() {
             self.ytdlp(id, itag).await?
         } else {
             match net.yt.stream(id).await {

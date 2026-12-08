@@ -14,11 +14,63 @@ const RUNTIMES: [(&str, &str); 4] = [
 const YTDLP: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
 const DENO: &str = "https://github.com/denoland/deno/releases/latest/download/";
 
+#[cfg(target_os = "android")]
+static ANDROID_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn set_android_data_dir(path: PathBuf) {
+    let _ = ANDROID_DATA_DIR.set(path);
+}
+
 pub fn dir() -> PathBuf {
+    #[cfg(target_os = "android")]
+    if let Some(p) = ANDROID_DATA_DIR.get() {
+        return p.join("bin");
+    }
     dirs::data_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("korimako")
         .join("bin")
+}
+
+#[cfg(target_os = "android")]
+pub fn android_native_lib_dir() -> Option<PathBuf> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    for line in maps.lines() {
+        if let Some(idx) = line.find("libkorimako.so") {
+            let start = line[..idx].rfind(' ').map(|i| i + 1).unwrap_or(0);
+            let path = line[start..].trim();
+            if let Some(parent) = Path::new(path).parent() {
+                return Some(parent.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "android")]
+pub fn android_ensure_bundle() -> Result<PathBuf> {
+    const YTDLP_PY: &[u8] = include_bytes!("../android-bundle/yt-dlp");
+    const STDLIB_ZIP: &[u8] = include_bytes!("../android-bundle/python314.zip");
+    const CACERT: &[u8] = include_bytes!("../android-bundle/cacert.pem");
+
+    let d = dir();
+    std::fs::create_dir_all(&d)?;
+    for (name, bytes) in [
+        ("yt-dlp", YTDLP_PY),
+        ("python314.zip", STDLIB_ZIP),
+        ("cacert.pem", CACERT),
+    ] {
+        let dst = d.join(name);
+        let up_to_date = dst
+            .metadata()
+            .map(|m| m.len() == bytes.len() as u64)
+            .unwrap_or(false);
+        if !up_to_date {
+            std::fs::write(&dst, bytes)?;
+        }
+    }
+    Ok(d)
 }
 
 pub fn find(name: &str) -> Option<PathBuf> {
@@ -56,6 +108,17 @@ fn win_dir() -> PathBuf {
 }
 
 pub fn js_runtime() -> Option<String> {
+    #[cfg(target_os = "android")]
+    {
+        if let Some(d) = android_native_lib_dir() {
+            let qjs = d.join("libqjs.so");
+            if qjs.is_file() {
+                return Some(format!("quickjs:{}", qjs.display()));
+            }
+        }
+        return None;
+    }
+    #[cfg(not(target_os = "android"))]
     RUNTIMES
         .iter()
         .find_map(|(bin, name)| find(bin).map(|p| format!("{name}:{}", p.display())))

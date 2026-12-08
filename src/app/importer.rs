@@ -3,10 +3,10 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::sync::OnceLock;
 
-use korimako::google::{self, Account};
-use korimako::matching;
-use korimako::model::Track;
-use korimako::spotify::{self, Spotify, Wanted};
+use crate::google::{self, Account};
+use crate::matching;
+use crate::model::Track;
+use crate::spotify::{self, Spotify, Wanted};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use tokio::task::AbortHandle;
 

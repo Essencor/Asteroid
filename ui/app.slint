@@ -114,6 +114,9 @@ export global App {
     in-out property <int> lastfm-state: 0;
     in-out property <string> lastfm-name;
     in-out property <string> lastfm-url;
+    in-out property <bool> lastfm-sheet-open: false;
+    in-out property <string> lastfm-sheet-error;
+    callback lastfm-save-keys(string, string);
     in-out property <bool> discord-ready;
     in-out property <bool> discord-on;
     in-out property <int> discord-state: 0;
@@ -124,6 +127,39 @@ export global App {
     in-out property <bool> update-busy;
     callback check-update();
     callback apply-update();
+
+    in-out property <bool> data-consent: true;
+    in-out property <bool> data-consent-open: false;
+    callback set-data-consent(bool);
+    callback reprompt-data-consent();
+
+    in-out property <bool> collision-open: false;
+    in-out property <bool> collision-preparing: false;
+    in-out property <bool> collision-playing: false;
+    in-out property <int> collision-page: 0;
+    in-out property <string> collision-first-title;
+    in-out property <string> collision-first-artist;
+    in-out property <image> collision-first-cover;
+    in-out property <color> collision-first-color: #c2c9ff;
+    in-out property <int> collision-minutes: 0;
+    in-out property <int> collision-minutes-shown: 0;
+    in-out property <string> collision-genre: "Eclectic Mix";
+    in-out property <string> collision-top1-title;
+    in-out property <string> collision-top1-artist;
+    in-out property <image> collision-top1-cover;
+    in-out property <color> collision-top1-color: #c2c9ff;
+    in-out property <[TrackData]> collision-top4;
+    in-out property <[color]> collision-top4-colors;
+    in-out property <int> collision-top4-hover: 0;
+    in-out property <[image]> collision-covers;
+    in-out property <int> collision-roulette-step: 12;
+    in-out property <bool> collision-morphing: false;
+    in-out property <bool> collision-revealed: false;
+    callback open-collision();
+    callback close-collision();
+    callback collision-page-changed(int);
+    callback collision-top4-hovered(int);
+    callback replay-collision-roulette();
 
     in-out property <string> toast;
     in-out property <bool> toast-visible;
@@ -139,6 +175,18 @@ export global App {
     in-out property <bool> menu-in-playlist;
     in-out property <bool> menu-in-queue;
     in-out property <bool> menu-liked;
+
+    in-out property <bool> is-android: false;
+    in-out property <bool> blend: true;
+    in-out property <bool> classic-crossfade: false;
+    in-out property <bool> blending: false;
+    in-out property <string> blend-from: "";
+    in-out property <string> blend-to: "";
+    in-out property <image> blend-to-cover;
+    in-out property <image> blend-to-backdrop;
+    in-out property <image> blend-frame;
+    in-out property <string> transition-kind: "";
+    in-out property <float> transition-progress: 0;
 
     in-out property <bool> dialog-open;
     in-out property <string> dialog-title;
@@ -189,6 +237,8 @@ export global App {
     callback set-viz(bool);
     callback seek-to(float);
     callback set-autoplay(bool);
+    callback set-blend(bool);
+    callback set-classic-crossfade(bool);
     callback clear-history();
     callback lastfm-connect();
     callback lastfm-disconnect();
@@ -312,27 +362,30 @@ component HomePage inherits Page {
         content-width: self.visible-width;
         content-height: col.preferred-height;
         col := VerticalLayout {
+            property <bool> compact: sv.visible-width < 520px;
             width: sv.visible-width;
-            padding: 24px;
+            padding: compact ? 16px : 24px;
             padding-bottom: 140px;
-            spacing: 24px;
+            spacing: compact ? 18px : 24px;
             VerticalLayout {
-                padding-left: 8px;
-                padding-top: 12px;
+                padding-left: compact ? 0px : 8px;
+                padding-top: compact ? 4px : 12px;
                 spacing: 4px;
                 Text {
                     text: App.greeting;
-                    font-size: 44px;
+                    font-size: compact ? 32px : 44px;
                     font-weight: 800;
                     color: Theme.on-surface;
+                    overflow: elide;
                 }
                 Text {
                     text: App.offline ? "You're offline. Playing from your downloads" : App.warp-state == 2 ? "Streaming privately through Cloudflare WARP" : App.warp-state == 1 ? "Connecting to WARP" : "Fresh music, picked from YouTube Music";
-                    font-size: 15px;
+                    font-size: compact ? 14px : 15px;
                     color: Theme.on-surface-variant;
+                    wrap: word-wrap;
                 }
             }
-            if !App.ytdlp: Rectangle {
+            if !App.ytdlp && !App.is-android: Rectangle {
                 border-radius: 28px;
                 background: Theme.tertiary-container;
                 HorizontalLayout {
@@ -417,18 +470,19 @@ component ChartsBanner inherits Rectangle {
         transform-rotation: App.clock * 4deg + (cta.has-hover ? 30deg : 0deg);
     }
     Ic {
-        x: parent.width - 120px;
+        x: parent.width - 76px;
         glyph: Icon.leaderboard;
-        size: 56px;
+        size: 48px;
         color: Theme.on-primary-container;
     }
     VerticalLayout {
-        padding-left: 28px;
+        padding-left: 24px;
+        padding-right: 92px;
         alignment: center;
         spacing: 4px;
         Text {
             text: "Charts";
-            font-size: 30px;
+            font-size: 28px;
             font-weight: 800;
             color: Theme.on-primary-container;
         }
@@ -437,6 +491,7 @@ component ChartsBanner inherits Rectangle {
             font-size: 14px;
             color: Theme.on-primary-container;
             opacity: 0.8;
+            wrap: word-wrap;
         }
     }
     StateLayer {
@@ -498,13 +553,16 @@ component GenreTile inherits Rectangle {
         animate transform-scale { duration: 400ms; easing: Motion.spatial; }
     }
     Text {
-        x: 20px;
-        width: parent.width - (has-face ? 90px : 72px);
+        x: 16px;
+        y: 0px;
+        width: parent.width - (has-face ? 78px : 56px);
+        height: parent.height;
         text: g.name;
-        font-size: 15px;
+        font-size: parent.width < 185px ? 13px : 15px;
         font-weight: 600;
         color: Theme.on-surface;
         vertical-alignment: center;
+        wrap: word-wrap;
         overflow: elide;
     }
     StateLayer {
@@ -610,15 +668,21 @@ component SearchPage inherits Page {
             padding-top: 96px;
             padding-bottom: 140px;
             spacing: 20px;
-            if App.search-done || App.search-loading: HorizontalLayout {
-                spacing: 8px;
-                padding-left: 8px;
-                alignment: start;
-                Chip { text: "All"; selected: App.search-filter == 0; clicked => { App.search-filter = 0; } }
-                Chip { text: "Songs"; icon: Icon.music-note; selected: App.search-filter == 1; clicked => { App.search-filter = 1; } }
-                Chip { text: "Albums"; icon: Icon.album; selected: App.search-filter == 2; clicked => { App.search-filter = 2; } }
-                Chip { text: "Artists"; icon: Icon.person; selected: App.search-filter == 3; clicked => { App.search-filter = 3; } }
-                Chip { text: "Playlists"; icon: Icon.queue-music; selected: App.search-filter == 4; clicked => { App.search-filter = 4; } }
+            if App.search-done || App.search-loading: Flickable {
+                height: 44px;
+                content-width: search-chips.preferred-width;
+                interactive: true;
+                search-chips := HorizontalLayout {
+                    spacing: 8px;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    alignment: start;
+                    Chip { text: "All"; selected: App.search-filter == 0; clicked => { App.search-filter = 0; } }
+                    Chip { text: "Songs"; icon: Icon.music-note; selected: App.search-filter == 1; clicked => { App.search-filter = 1; } }
+                    Chip { text: "Albums"; icon: Icon.album; selected: App.search-filter == 2; clicked => { App.search-filter = 2; } }
+                    Chip { text: "Artists"; icon: Icon.person; selected: App.search-filter == 3; clicked => { App.search-filter = 3; } }
+                    Chip { text: "Playlists"; icon: Icon.queue-music; selected: App.search-filter == 4; clicked => { App.search-filter = 4; } }
+                }
             }
             if App.search-loading: Loading { }
             if App.search-done && App.search-corrected != "": HorizontalLayout {
@@ -676,11 +740,28 @@ component SearchPage inherits Page {
                     title: "No results";
                     text: "Try a different search";
                 }
-                HorizontalLayout {
+                if sv.visible-width >= 560px && (App.search-top.length > 0 || App.search-tracks.length > 0): HorizontalLayout {
                     spacing: 20px;
-                    visible: App.search-top.length > 0 || App.search-tracks.length > 0;
                     if App.search-top.length > 0: VerticalLayout {
                         width: min(420px, sv.visible-width * 0.4);
+                        spacing: 4px;
+                        SectionTitle { text: "Top result"; }
+                        TopResult { card: App.search-top[0]; }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        SectionTitle { text: "Songs"; }
+                        TrackList {
+                            tracks: App.search-tracks;
+                            source: "search-tracks";
+                            limit: 4;
+                            show-album: false;
+                        }
+                    }
+                }
+                if sv.visible-width < 560px && (App.search-top.length > 0 || App.search-tracks.length > 0): VerticalLayout {
+                    spacing: 16px;
+                    if App.search-top.length > 0: VerticalLayout {
                         spacing: 4px;
                         SectionTitle { text: "Top result"; }
                         TopResult { card: App.search-top[0]; }
@@ -812,8 +893,8 @@ component DetailPage inherits Page {
         content-height: col.preferred-height;
         col := VerticalLayout {
             width: sv.visible-width;
-            padding: 24px;
-            padding-top: 72px;
+            padding: sv.visible-width < 560px ? 16px : 24px;
+            padding-top: sv.visible-width < 560px ? 64px : 72px;
             padding-bottom: 140px;
             spacing: 20px;
             if App.detail-loading: Loading { }
@@ -822,7 +903,7 @@ component DetailPage inherits Page {
                 title: "Couldn't load this";
                 text: App.detail-error;
             }
-            if !App.detail-loading && App.detail-error == "": HorizontalLayout {
+            if !App.detail-loading && App.detail-error == "" && sv.visible-width >= 560px: HorizontalLayout {
                 spacing: 32px;
                 padding-left: 8px;
                 Rectangle {
@@ -934,9 +1015,124 @@ component DetailPage inherits Page {
                     }
                 }
             }
+            if !App.detail-loading && App.detail-error == "" && sv.visible-width < 560px: VerticalLayout {
+                spacing: 14px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 164px;
+                        height: 164px;
+                        if artist: Path {
+                            width: 164px;
+                            height: 164px;
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            commands: Shape.cookie12;
+                            fill: Theme.tertiary-container;
+                            transform-rotation: App.clock * 6deg;
+                        }
+                        Cover {
+                            width: artist ? 144px : 164px;
+                            height: artist ? 144px : 164px;
+                            source: App.detail-cover;
+                            round: artist;
+                            radius: 24px;
+                            fallback: local-pl ? Icon.queue-music : artist ? Icon.person : Icon.album;
+                            drop-shadow-blur: 24px;
+                            drop-shadow-color: #00000060;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: artist ? "ARTIST" : App.detail-kind == "album" ? "ALBUM" : App.detail-kind == "mix" ? "DAILY MIX" : App.detail-kind == "genre" ? "MOODS & GENRES" : App.detail-kind == "charts" ? "CHARTS" : "PLAYLIST";
+                        font-size: 11px;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        color: Theme.primary;
+                    }
+                    Text {
+                        text: App.detail-title;
+                        font-size: 26px;
+                        font-weight: 800;
+                        color: Theme.on-surface;
+                        wrap: word-wrap;
+                        max-height: 100px;
+                        overflow: elide;
+                    }
+                    if App.detail-subtitle != "": Text {
+                        text: App.detail-subtitle;
+                        font-size: 14px;
+                        color: Theme.on-surface-variant;
+                        wrap: word-wrap;
+                    }
+                    if App.detail-description != "": Text {
+                        text: App.detail-description;
+                        font-size: 13px;
+                        color: Theme.on-surface-variant;
+                        wrap: word-wrap;
+                        max-height: 60px;
+                        overflow: elide;
+                    }
+                    if App.detail-kind != "genre": HorizontalLayout {
+                        spacing: 8px;
+                        padding-top: 6px;
+                        alignment: start;
+                        Button {
+                            text: "Play";
+                            icon: Icon.play-arrow;
+                            h: 44px;
+                            enabled: App.detail-tracks.length > 0;
+                            clicked => { App.play-detail(false); }
+                        }
+                        Button {
+                            text: "Shuffle";
+                            icon: Icon.shuffle;
+                            kind: "tonal";
+                            h: 44px;
+                            enabled: App.detail-tracks.length > 0;
+                            clicked => { App.play-detail(true); }
+                        }
+                        if !local-pl && !browse && App.detail-kind != "mix": IconButton {
+                            icon: App.detail-saved ? Icon.bookmark-added : Icon.bookmark;
+                            kind: "tonal";
+                            size: 44px;
+                            selected: App.detail-saved;
+                            clicked => { App.toggle-save(); }
+                        }
+                        if App.detail-kind != "artist": IconButton {
+                            icon: App.detail-downloaded ? Icon.download-done : Icon.download;
+                            kind: "tonal";
+                            size: 44px;
+                            selected: App.detail-downloaded;
+                            enabled: App.detail-tracks.length > 0;
+                            clicked => { App.download-detail(); }
+                        }
+                        if local-pl: IconButton {
+                            icon: Icon.more-vert;
+                            kind: "tonal";
+                            size: 44px;
+                            clicked => { App.show-menu("detail-playlist", 0, self.absolute-position.x, self.absolute-position.y + self.height); }
+                        }
+                    }
+                    if artist: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Button {
+                            text: "Radio";
+                            icon: Icon.radio;
+                            kind: "outlined";
+                            h: 40px;
+                            clicked => { App.start-radio-detail(); }
+                        }
+                    }
+                }
+            }
             if !App.detail-loading && App.detail-kind == "charts": Flickable {
-                height: 40px;
+                height: 44px;
                 content-width: crow.preferred-width;
+                interactive: true;
                 crow := HorizontalLayout {
                     padding-left: 8px;
                     spacing: 8px;
@@ -992,7 +1188,7 @@ component DetailPage inherits Page {
         }
     }
     IconButton {
-        x: 24px;
+        x: parent.width < 560px ? 16px : 24px;
         y: 16px;
         icon: Icon.arrow-back;
         kind: "tonal";
@@ -1126,16 +1322,22 @@ component LibraryPage inherits Page {
                 font-weight: 800;
                 color: Theme.on-surface;
             }
-            HorizontalLayout {
-                spacing: 8px;
-                padding-left: 8px;
-                alignment: start;
-                Chip { text: "Liked songs"; icon: Icon.favorite; selected: App.lib-tab == 0; clicked => { App.lib-tab-changed(0); } }
-                Chip { text: "Playlists"; icon: Icon.queue-music; selected: App.lib-tab == 1; clicked => { App.lib-tab-changed(1); } }
-                Chip { text: "Albums & artists"; icon: Icon.album; selected: App.lib-tab == 2; clicked => { App.lib-tab-changed(2); } }
-                Chip { text: "History"; icon: Icon.history; selected: App.lib-tab == 3; clicked => { App.lib-tab-changed(3); } }
-                Chip { text: "Downloads"; icon: Icon.download-done; selected: App.lib-tab == 5; clicked => { App.lib-tab-changed(5); } }
-                Chip { text: "On this computer"; icon: Icon.folder; selected: App.lib-tab == 4; clicked => { App.lib-tab-changed(4); } }
+            Flickable {
+                height: 44px;
+                content-width: lib-chips.preferred-width;
+                interactive: true;
+                lib-chips := HorizontalLayout {
+                    spacing: 8px;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    alignment: start;
+                    Chip { text: "Liked songs"; icon: Icon.favorite; selected: App.lib-tab == 0; clicked => { App.lib-tab-changed(0); } }
+                    Chip { text: "Playlists"; icon: Icon.queue-music; selected: App.lib-tab == 1; clicked => { App.lib-tab-changed(1); } }
+                    Chip { text: "Albums & artists"; icon: Icon.album; selected: App.lib-tab == 2; clicked => { App.lib-tab-changed(2); } }
+                    Chip { text: "History"; icon: Icon.history; selected: App.lib-tab == 3; clicked => { App.lib-tab-changed(3); } }
+                    Chip { text: "Downloads"; icon: Icon.download-done; selected: App.lib-tab == 5; clicked => { App.lib-tab-changed(5); } }
+                    Chip { text: "On this computer"; icon: Icon.folder; selected: App.lib-tab == 4; clicked => { App.lib-tab-changed(4); } }
+                }
             }
             if App.lib-tab == 0 && App.liked.length > 0: HorizontalLayout {
                 spacing: 10px;
@@ -1251,14 +1453,14 @@ component SettingsPage inherits Page {
                 wc := VerticalLayout {
                     padding: 8px;
                     HorizontalLayout {
-                        padding: 16px;
-                        spacing: 20px;
+                        padding: sv.visible-width < 520px ? 12px : 16px;
+                        spacing: sv.visible-width < 520px ? 12px : 20px;
                         Rectangle {
-                            width: 72px;
-                            height: 72px;
+                            width: sv.visible-width < 520px ? 52px : 72px;
+                            height: sv.visible-width < 520px ? 52px : 72px;
                             Path {
-                                width: 72px;
-                                height: 72px;
+                                width: parent.width;
+                                height: parent.height;
                                 viewbox-width: 100;
                                 viewbox-height: 100;
                                 commands: Shape.cookie12;
@@ -1269,18 +1471,21 @@ component SettingsPage inherits Page {
                             Ic {
                                 glyph: App.warp-state == 2 ? Icon.vpn-lock : Icon.shield;
                                 filled: true;
-                                size: 32px;
+                                size: sv.visible-width < 520px ? 24px : 32px;
                                 color: App.warp-state == 2 ? Theme.on-primary : Theme.on-surface;
                             }
                         }
                         VerticalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
                             alignment: center;
                             spacing: 4px;
                             Text {
                                 text: "Cloudflare WARP";
-                                font-size: 22px;
+                                font-size: sv.visible-width < 520px ? 17px : 22px;
                                 font-weight: 700;
                                 color: Theme.on-surface;
+                                wrap: word-wrap;
                             }
                             Text {
                                 text: App.warp-status;
@@ -1319,7 +1524,7 @@ horizontal-stretch: 0;
                         }
                     }
                     Text {
-                        text: "Only korimako's own YouTube traffic goes through WARP. The rest of your system is untouched.";
+                        text: "Only Asteroid's own YouTube traffic goes through WARP. The rest of your system is untouched.";
                         font-size: 13px;
                         color: Theme.on-surface-variant;
                         wrap: word-wrap;
@@ -1346,7 +1551,7 @@ horizontal-stretch: 0;
                     SettingRow {
                         icon: App.lastfm-state == 2 ? Icon.link : Icon.link-off;
                         title: "Last.fm";
-                        text: !App.lastfm-ready ? "Not available in this build" : App.lastfm-state == 2 ? "Scrobbling as " + App.lastfm-name : App.lastfm-state == 1 ? "Approve korimako in your browser, then come back here" : "Scrobble what you listen to";
+                        text: App.lastfm-state == 2 ? "Scrobbling as " + App.lastfm-name : App.lastfm-state == 1 ? "Approve Asteroid in your browser, then come back here" : "Scrobble what you listen to";
                         VerticalLayout {
                             alignment: center;
 horizontal-stretch: 0;
@@ -1354,7 +1559,6 @@ horizontal-stretch: 0;
                                 text: App.lastfm-state == 2 ? "Disconnect" : App.lastfm-state == 1 ? "Cancel" : "Connect";
                                 kind: App.lastfm-state == 0 ? "filled" : "outlined";
                                 h: 40px;
-                                enabled: App.lastfm-ready || App.lastfm-state != 0;
                                 clicked => {
                                     if App.lastfm-state == 0 {
                                         App.lastfm-connect();
@@ -1365,31 +1569,33 @@ horizontal-stretch: 0;
                             }
                         }
                     }
-                    if App.lastfm-state == 1 && App.lastfm-url != "": HorizontalLayout {
-                        padding-left: 62px;
+                    if App.lastfm-state == 1 && App.lastfm-url != "": VerticalLayout {
+                        padding-left: sv.visible-width < 520px ? 16px : 62px;
                         padding-right: 16px;
                         padding-bottom: 12px;
                         spacing: 8px;
-                        alignment: start;
                         Text {
                             text: "Browser didn't open?";
                             font-size: 13px;
                             color: Theme.on-surface-variant;
-                            vertical-alignment: center;
                         }
-                        Button {
-                            text: "Open link";
-                            icon: Icon.open-in-new;
-                            kind: "tonal";
-                            h: 36px;
-                            clicked => { App.open-link(App.lastfm-url); }
-                        }
-                        Button {
-                            text: "Copy link";
-                            icon: Icon.content-copy;
-                            kind: "outlined";
-                            h: 36px;
-                            clicked => { App.copy-link(App.lastfm-url); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button {
+                                text: "Open link";
+                                icon: Icon.open-in-new;
+                                kind: "tonal";
+                                h: 36px;
+                                clicked => { App.open-link(App.lastfm-url); }
+                            }
+                            Button {
+                                text: "Copy link";
+                                icon: Icon.content-copy;
+                                kind: "outlined";
+                                h: 36px;
+                                clicked => { App.copy-link(App.lastfm-url); }
+                            }
                         }
                     }
                     SettingRow {
@@ -1447,6 +1653,32 @@ horizontal-stretch: 0;
                         }
                     }
                     SettingRow {
+                        icon: Icon.graphic-eq;
+                        title: "AutoMix";
+                        text: "Smooth transitions using beat, key, and 3-band EQ";
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            Switch {
+                                checked: App.blend;
+                                toggled => { App.set-blend(!App.blend); }
+                            }
+                        }
+                    }
+                    SettingRow {
+                        icon: Icon.tune;
+                        title: "Classic crossfade";
+                        text: "Use a simple 6s overlap instead of AutoMix";
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            Switch {
+                                checked: App.classic-crossfade;
+                                toggled => { App.set-classic-crossfade(!App.classic-crossfade); }
+                            }
+                        }
+                    }
+                    SettingRow {
                         icon: Icon.download-done;
                         title: "Stream helper";
                         text: App.ytdlp ? "yt-dlp found. Full songs unlocked" : App.ytdlp-note;
@@ -1490,19 +1722,6 @@ horizontal-stretch: 0;
                             Switch {
                                 checked: App.glass;
                                 toggled => { App.set-glass(!App.glass); }
-                            }
-                        }
-                    }
-                    if App.viz-supported: SettingRow {
-                        icon: Icon.graphic-eq;
-                        title: "Visualizer";
-                        text: App.viz-available ? "Bars that dance to the music, powered by cava" : "Install cava to see bars that dance to the music";
-                        VerticalLayout {
-                            alignment: center;
-horizontal-stretch: 0;
-                            Switch {
-                                checked: App.viz;
-                                toggled => { App.set-viz(!App.viz); }
                             }
                         }
                     }
@@ -1568,26 +1787,57 @@ horizontal-stretch: 0;
                 }
             }
             Card {
+                height: dcrow.preferred-height;
+                dcrow := SettingRow {
+                    icon: Icon.shield;
+                    title: "Local data collection";
+                    text: App.data-consent ? "Enabled locally for Asteroid Collision stats" : "Disabled — Asteroid Collision is turned off";
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            text: App.data-consent ? "Change" : "Allow";
+                            kind: "outlined";
+                            h: 40px;
+                            clicked => { App.reprompt-data-consent(); }
+                        }
+                    }
+                }
+            }
+            Card {
+                height: colrow.preferred-height;
+                colrow := SettingRow {
+                    icon: Icon.graphic-eq;
+                    title: "Asteroid Collision";
+                    text: App.data-consent ? "Recap your most played songs, minutes, and favorite genre" : "Disabled — enable local data collection above to use Asteroid Collision";
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            text: "Start";
+                            h: 40px;
+                            enabled: App.data-consent;
+                            clicked => { App.open-collision(); }
+                        }
+                    }
+                }
+            }
+            Card {
                 height: ac.preferred-height;
                 ac := HorizontalLayout {
                     padding: 24px;
                     spacing: 20px;
-                    Rectangle {
+                    Image {
                         width: 56px;
                         height: 56px;
-                        border-radius: 18px;
-                        background: Theme.tertiary-container;
-                        Ic {
-                            glyph: Icon.graphic-eq;
-                            size: 30px;
-                            color: Theme.on-tertiary-container;
-                        }
+                        source: @image-url("../data/asteroid.png");
+                        image-fit: contain;
                     }
                     VerticalLayout {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: "korimako " + App.version;
+                            text: "Asteroid " + App.version;
                             font-size: 18px;
                             font-weight: 700;
                             color: Theme.on-surface;
@@ -1629,8 +1879,9 @@ horizontal-stretch: 0;
 }
 
 component MiniPlayer inherits Rectangle {
-    height: 96px;
-    border-radius: 32px;
+    property <bool> compact: self.width < 600px;
+    height: compact ? 74px : 96px;
+    border-radius: compact ? 24px : 32px;
     background: Theme.surface-container-high.with-alpha(App.glass ? 0.82 : 1);
     drop-shadow-blur: 28px;
     drop-shadow-color: #00000070;
@@ -1652,19 +1903,19 @@ component MiniPlayer inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 16px;
+        padding-left: compact ? 12px : 16px;
+        padding-right: compact ? 12px : 16px;
+        spacing: compact ? 10px : 16px;
         HorizontalLayout {
             horizontal-stretch: 1;
-            spacing: 14px;
-            min-width: 180px;
+            spacing: compact ? 10px : 14px;
+            min-width: compact ? 120px : 180px;
             VerticalLayout {
                 alignment: center;
                 Cover {
-                    width: 64px;
-                    height: 64px;
-                    radius: App.playing ? 32px : 18px;
+                    width: compact ? 50px : 64px;
+                    height: compact ? 50px : 64px;
+                    radius: App.playing ? (compact ? 25px : 32px) : 14px;
                     animate radius { duration: 500ms; easing: Motion.spatial; }
                     source: App.cur-cover;
                 }
@@ -1674,20 +1925,20 @@ component MiniPlayer inherits Rectangle {
                 spacing: 2px;
                 Text {
                     text: App.cur-title;
-                    font-size: 16px;
+                    font-size: compact ? 15px : 16px;
                     font-weight: 700;
                     color: Theme.on-surface;
                     overflow: elide;
                 }
                 Text {
                     text: App.cur-artist;
-                    font-size: 13px;
+                    font-size: compact ? 12px : 13px;
                     color: Theme.on-surface-variant;
                     overflow: elide;
                 }
             }
         }
-        VerticalLayout {
+        if !compact: VerticalLayout {
             horizontal-stretch: 1.4;
             alignment: center;
             spacing: 2px;
@@ -1754,7 +2005,7 @@ component MiniPlayer inherits Rectangle {
                 }
             }
         }
-        HorizontalLayout {
+        if !compact: HorizontalLayout {
             horizontal-stretch: 1;
             alignment: end;
             spacing: 4px;
@@ -1782,6 +2033,31 @@ component MiniPlayer inherits Rectangle {
                 icon: Icon.expand-less;
                 kind: "tonal";
                 clicked => { App.open-now-playing(true); }
+            }
+        }
+        if compact: HorizontalLayout {
+            alignment: end;
+            spacing: 4px;
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icon.favorite;
+                selected: App.cur-liked;
+                visible: !App.cur-local;
+                clicked => { App.like-current(); }
+            }
+            PlayButton {
+                y: (parent.height - self.height) / 2;
+                size: 46px;
+                playing: App.playing;
+                buffering: App.buffering;
+                clicked => { App.toggle-play(); }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icon.skip-next;
+                size: 42px;
+                icon-size: 26px;
+                clicked => { App.next(); }
             }
         }
     }
@@ -1873,11 +2149,15 @@ component VizRing inherits Rectangle {
 
 component NowPlaying inherits Rectangle {
     property <bool> wide: self.width > 1080px;
+    property <bool> compact: self.width < 640px;
     property <bool> lyr: App.np-tab == 1;
+    property <length> top-pad: App.is-android ? 38px : 20px;
     property <length> side: lyr ? max(460px, self.width * 0.5) : min(460px, self.width * 0.38);
-    property <length> art: max(160px, min((wide ? self.width - side - 140px : self.width - 80px) * 0.62, self.height - 520px, 420px));
+    property <length> art: compact
+        ? max(160px, min(self.width - 72px, self.height - 420px, 280px))
+        : max(160px, min((wide ? self.width - side - 140px : self.width - 80px) * 0.62, self.height - 520px, 420px));
     background: Theme.surface;
-    animate background { duration: 600ms; }
+    animate background { duration: App.blending ? 0ms : 600ms; }
     Image {
         width: parent.width;
         height: parent.height;
@@ -1886,21 +2166,28 @@ component NowPlaying inherits Rectangle {
         opacity: 1;
         animate opacity { duration: 600ms; }
     }
+    if App.blending && App.blend-to-backdrop.width > 0: Image {
+        width: parent.width;
+        height: parent.height;
+        source: App.blend-to-backdrop;
+        image-fit: cover;
+        opacity: App.transition-progress;
+    }
     Rectangle {
         background: @linear-gradient(180deg, Theme.surface.with-alpha(0.35) 0%, Theme.surface.with-alpha(0.15) 45%, Theme.surface.with-alpha(0.7) 100%);
     }
     TouchArea { }
     IconButton {
-        x: 24px;
-        y: 20px;
+        x: compact ? 16px : 24px;
+        y: top-pad;
         size: 48px;
         icon: Icon.expand-more;
         kind: "tonal";
         clicked => { App.open-now-playing(false); }
     }
     Text {
-        x: 88px;
-        y: 20px;
+        x: compact ? 76px : 88px;
+        y: top-pad;
         height: 48px;
         text: "Now playing";
         font-size: 15px;
@@ -1909,17 +2196,17 @@ component NowPlaying inherits Rectangle {
         vertical-alignment: center;
     }
     HorizontalLayout {
-        y: 80px;
-        height: parent.height - 80px;
-        padding: 24px;
+        y: top-pad + 56px;
+        height: parent.height - top-pad - 56px - (App.is-android ? 24px : 0px);
+        padding: compact ? 16px : 24px;
         padding-top: 0;
-        spacing: 24px;
+        spacing: compact ? 0px : 24px;
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            spacing: 14px;
+            spacing: compact ? 10px : 14px;
             Rectangle {
-                height: art + 120px;
+                height: art + (compact ? 48px : 120px);
                 Rectangle {
                     width: art * 1.5;
                     height: art * 1.5;
@@ -1935,7 +2222,7 @@ component NowPlaying inherits Rectangle {
                     radius: art / 2 + 10px;
                     reach: 50px;
                 }
-                Cover {
+                if !App.blending || App.blend-frame.width == 0: Cover {
                     width: art;
                     height: art;
                     radius: App.playing ? art / 2 : 32px;
@@ -1944,14 +2231,18 @@ component NowPlaying inherits Rectangle {
                     transform-scale-x: App.playing ? 100% + App.bass * 3% : 90%;
                     transform-scale-y: App.playing ? 100% + App.bass * 3% : 90%;
                     animate transform-scale-x, transform-scale-y { duration: 120ms; }
-                    drop-shadow-blur: 40px;
-                    drop-shadow-color: #00000080;
+                }
+                if App.blending && App.blend-frame.width > 0: Image {
+                    width: art * 1.12;
+                    height: art * 1.12;
+                    source: App.blend-frame;
+                    image-fit: contain;
                 }
             }
             HorizontalLayout {
                 alignment: center;
                 VerticalLayout {
-                    width: min(max(art + 40px, 460px), 620px);
+                    width: compact ? root.width - 48px : min(max(art + 40px, 460px), 620px);
                     spacing: 4px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -1959,14 +2250,14 @@ component NowPlaying inherits Rectangle {
                             spacing: 2px;
                             Text {
                                 text: App.cur-title;
-                                font-size: 30px;
+                                font-size: compact ? 24px : 30px;
                                 font-weight: 800;
                                 color: Theme.on-surface;
                                 overflow: elide;
                             }
                             Text {
                                 text: App.cur-artist;
-                                font-size: 17px;
+                                font-size: compact ? 15px : 17px;
                                 color: Theme.on-surface-variant;
                                 overflow: elide;
                                 TouchArea {
@@ -2017,43 +2308,43 @@ component NowPlaying inherits Rectangle {
                     }
                     HorizontalLayout {
                         alignment: center;
-                        spacing: 12px;
+                        spacing: compact ? 8px : 12px;
                         padding-top: 6px;
                         IconButton {
-                            y: 20px;
-                            size: 48px;
+                            y: compact ? 14px : 20px;
+                            size: compact ? 40px : 48px;
                             icon: Icon.shuffle;
                             selected: App.shuffle;
                             clicked => { App.toggle-shuffle(); }
                         }
                         IconButton {
-                            y: 8px;
-                            size: 72px;
-                            icon-size: 36px;
+                            y: compact ? 6px : 8px;
+                            size: compact ? 54px : 72px;
+                            icon-size: compact ? 28px : 36px;
                             square: true;
                             kind: "tonal";
                             icon: Icon.skip-previous;
                             clicked => { App.prev(); }
                         }
                         PlayButton {
-                            size: 88px;
+                            size: compact ? 68px : 88px;
                             wide: true;
                             playing: App.playing;
                             buffering: App.buffering;
                             clicked => { App.toggle-play(); }
                         }
                         IconButton {
-                            y: 8px;
-                            size: 72px;
-                            icon-size: 36px;
+                            y: compact ? 6px : 8px;
+                            size: compact ? 54px : 72px;
+                            icon-size: compact ? 28px : 36px;
                             square: true;
                             kind: "tonal";
                             icon: Icon.skip-next;
                             clicked => { App.next(); }
                         }
                         IconButton {
-                            y: 20px;
-                            size: 48px;
+                            y: compact ? 14px : 20px;
+                            size: compact ? 40px : 48px;
                             icon: App.repeat == 2 ? Icon.repeat-one : Icon.repeat;
                             selected: App.repeat > 0;
                             clicked => { App.cycle-repeat(); }
@@ -2214,7 +2505,7 @@ component Dialog inherits Rectangle {
         clicked => { App.dialog-open = false; }
     }
     Rectangle {
-        width: 420px;
+        width: min(420px, parent.width - 32px);
         height: dl.preferred-height;
         border-radius: 28px;
         background: Theme.surface-container-high;
@@ -2245,13 +2536,869 @@ component Dialog inherits Rectangle {
     }
 }
 
+component DataConsentDialog inherits Rectangle {
+    background: #000000aa;
+    TouchArea { }
+    card := Rectangle {
+        width: min(440px, parent.width - 32px);
+        height: dl.preferred-height;
+        border-radius: 28px;
+        background: Theme.surface-container-high;
+        dl := VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 14px;
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    Path {
+                        width: 52px;
+                        height: 52px;
+                        viewbox-width: 100;
+                        viewbox-height: 100;
+                        commands: Shape.cookie9;
+                        fill: Theme.primary-container;
+                    }
+                    Ic {
+                        glyph: Icon.graphic-eq;
+                        size: 24px;
+                        color: Theme.on-primary-container;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "Are we able to collect data?";
+                        font-size: 20px;
+                        font-weight: 800;
+                        color: Theme.on-surface;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            Text {
+                text: "This data collection stays local on this device. It's used to track data for our Asteroid Collision feature. If you do not want this, this is totally fine and everything will continue working except Asteroid Collision, which will be disabled";
+                font-size: 14px;
+                color: Theme.on-surface-variant;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button {
+                    text: "No thanks";
+                    kind: "text";
+                    h: 40px;
+                    clicked => { App.set-data-consent(false); }
+                }
+                Button {
+                    text: "Allow";
+                    h: 40px;
+                    clicked => { App.set-data-consent(true); }
+                }
+            }
+        }
+    }
+}
+
+component AsteroidCollision inherits Rectangle {
+    background: Theme.surface;
+    clip: true;
+    property <length> page-h: root.height;
+    property <bool> compact: root.width < 600px;
+    property <length> drag-start-y: 0px;
+    property <bool> dragging: false;
+    property <float> bass-energy: App.bars.length >= 4
+        ? (App.bars[0] + App.bars[1] + App.bars[2] + App.bars[3]) / 4
+        : 0.25 + 0.15 * abs(sin(App.clock * 90deg));
+    property <float> high-energy: App.bars.length >= 20
+        ? (App.bars[14] + App.bars[15] + App.bars[16] + App.bars[17]) / 4
+        : 0.35 + 0.2 * abs(cos(App.clock * 140deg));
+
+    function go-page(p: int) {
+        if App.collision-preparing { return; }
+        App.collision-page = max(0, min(6, p));
+        App.collision-page-changed(App.collision-page);
+    }
+
+    FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.DownArrow || e.text == Key.PageDown || e.text == " " {
+                go-page(App.collision-page + 1);
+                return accept;
+            }
+            if e.text == Key.UpArrow || e.text == Key.PageUp {
+                go-page(App.collision-page - 1);
+                return accept;
+            }
+            if e.text == Key.Escape {
+                App.close-collision();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    TouchArea {
+        scroll-event(e) => {
+            if e.delta-y < -2px {
+                go-page(App.collision-page + 1);
+                return accept;
+            }
+            if e.delta-y > 2px {
+                go-page(App.collision-page - 1);
+                return accept;
+            }
+            reject
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                drag-start-y = self.mouse-y;
+                dragging = true;
+            } else if e.kind == PointerEventKind.up && dragging {
+                dragging = false;
+                if self.mouse-y - drag-start-y < -36px {
+                    go-page(App.collision-page + 1);
+                } else if self.mouse-y - drag-start-y > 36px {
+                    go-page(App.collision-page - 1);
+                }
+            }
+        }
+    }
+
+    if App.collision-preparing: VerticalLayout {
+        width: root.width;
+        height: root.height;
+        alignment: center;
+        spacing: 18px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 88px;
+                height: 88px;
+                Path {
+                    width: 88px;
+                    height: 88px;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: Shape.cookie9;
+                    fill: Theme.primary-container;
+                    transform-rotation: App.clock * 45deg;
+                }
+                Image {
+                    width: 48px;
+                    height: 48px;
+                    x: 20px;
+                    y: 20px;
+                    source: @image-url("../data/asteroid.png");
+                    image-fit: contain;
+                }
+            }
+        }
+        Text {
+            text: "Preparing Asteroid Collision…";
+            font-size: 20px;
+            font-weight: 700;
+            color: Theme.on-surface;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Loading covers, colors, and music";
+            font-size: 13px;
+            color: Theme.on-surface-variant;
+            horizontal-alignment: center;
+        }
+    }
+
+    if !App.collision-preparing: VerticalLayout {
+        width: root.width;
+        y: -App.collision-page * page-h;
+        animate y { duration: 420ms; easing: Motion.emphasized; }
+        spacing: 0px;
+
+        // 1. Title Screen: default app colors + rotating top-left/top-right M3E blobs + random flowing M3E song icons + center logo + full-width visualizer
+        Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            background: @linear-gradient(155deg, Theme.primary-container.with-alpha(0.55) 0%, Theme.surface 48%, Theme.tertiary-container.with-alpha(0.55) 100%);
+
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: -self.width * 0.35;
+                y: -self.height * 0.35;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie12;
+                fill: Theme.primary.with-alpha(0.28);
+                transform-rotation: App.clock * 14deg;
+            }
+            Path {
+                width: compact ? 320px : 500px;
+                height: self.width;
+                x: root.width - self.width * 0.65;
+                y: page-h - self.height * 0.65;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie9;
+                fill: Theme.tertiary.with-alpha(0.28);
+                transform-rotation: -App.clock * 16deg;
+            }
+
+            // Up to 10 song covers circling smoothly in a true circle with varied M3E shapes
+            for cov[i] in App.collision-covers: Rectangle {
+                visible: i < 10;
+                property <length> ring-r: compact ? 138px : 208px;
+                width: compact ? 54px : 74px;
+                height: compact ? 54px : 74px;
+                x: (root.width / 2 - self.width / 2)
+                    + cos(i * 36deg + App.clock * 6deg) * ring-r;
+                y: (page-h / 2 - self.height / 2 - 16px)
+                    + sin(i * 36deg + App.clock * 6deg) * ring-r;
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: mod(i * 5 + 1, 3) == 0 ? Shape.cookie7 : mod(i * 5 + 1, 3) == 1 ? Shape.cookie9 : Shape.cookie12;
+                    fill: mod(i, 2) == 0 ? Theme.primary-container : Theme.tertiary-container;
+                    transform-rotation: App.clock * (mod(i, 2) == 0 ? 8deg : -8deg);
+                }
+                Cover {
+                    width: parent.width - 14px;
+                    height: parent.height - 14px;
+                    x: 7px;
+                    y: 7px;
+                    round: true;
+                    source: cov;
+                    fallback: Icon.music-note;
+                }
+            }
+
+            Text {
+                y: App.is-android ? 56px : 32px;
+                width: root.width - 64px;
+                x: 32px;
+                text: "Asteroid Collision";
+                font-size: compact ? 28px : 40px;
+                font-weight: 800;
+                color: Theme.on-surface;
+                horizontal-alignment: center;
+            }
+
+            // Center Asteroid logo (bigger, no comically big outline)
+            Image {
+                width: compact ? 148px : 204px;
+                height: compact ? 148px : 204px;
+                x: (root.width - self.width) / 2;
+                y: (page-h - self.height) / 2;
+                source: @image-url("../data/asteroid.png");
+                image-fit: contain;
+            }
+        }
+
+        // 2. First Song Played ("The Beginning") with song cover colors for backdrop & blobs
+        Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            background: @linear-gradient(155deg, App.collision-first-color.with-alpha(0.32) 0%, Theme.surface 50%, App.collision-first-color.with-alpha(0.28) 100%);
+
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: -self.width * 0.35;
+                y: -self.height * 0.35;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie9;
+                fill: App.collision-first-color.with-alpha(0.36);
+            }
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: root.width - self.width * 0.65;
+                y: page-h - self.height * 0.65;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie12;
+                fill: App.collision-first-color.with-alpha(0.32);
+            }
+
+            VerticalLayout {
+                width: root.width;
+                height: page-h;
+                alignment: center;
+                spacing: 22px;
+                padding: 28px;
+                Text {
+                    text: "The Beginning";
+                    font-size: compact ? 22px : 28px;
+                    font-weight: 700;
+                    color: App.collision-first-color;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Cover {
+                        width: compact ? 180px : 220px;
+                        height: compact ? 180px : 220px;
+                        round: true;
+                        source: App.collision-first-cover;
+                        fallback: Icon.music-note;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: App.collision-first-title != "" ? App.collision-first-title : "Play your first song!";
+                        font-size: compact ? 24px : 32px;
+                        font-weight: 800;
+                        color: Theme.on-surface;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: App.collision-first-artist;
+                        font-size: 16px;
+                        color: Theme.on-surface-variant;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // 3. Minutes Listened (default Asteroid app color scheme for backdrop & blobs)
+        Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            background: @linear-gradient(145deg, Theme.primary-container.with-alpha(0.55) 0%, Theme.surface 50%, Theme.secondary-container.with-alpha(0.55) 100%);
+
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: root.width - self.width * 0.6;
+                y: -self.height * 0.35;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie7;
+                fill: Theme.secondary.with-alpha(0.28);
+            }
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: -self.width * 0.35;
+                y: page-h - self.height * 0.65;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie9;
+                fill: Theme.primary.with-alpha(0.28);
+            }
+
+            VerticalLayout {
+                width: root.width;
+                height: page-h;
+                alignment: center;
+                spacing: 10px;
+                padding: 28px;
+                Text {
+                    text: App.collision-minutes-shown;
+                    font-size: compact ? 64px : 88px;
+                    font-weight: 800;
+                    color: Theme.primary;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "minutes listened";
+                    font-size: compact ? 22px : 28px;
+                    font-weight: 700;
+                    color: Theme.on-surface;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        // 4. Favorite Genre ("w pick?", top-left high-freq spin, bottom-right low-freq spin, default app colors)
+        Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            background: @linear-gradient(155deg, Theme.tertiary-container.with-alpha(0.55) 0%, Theme.surface 50%, Theme.primary-container.with-alpha(0.55) 100%);
+
+            Path {
+                width: compact ? 380px : 580px;
+                height: self.width;
+                x: -self.width * 0.32;
+                y: -self.height * 0.32;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie12;
+                fill: Theme.tertiary.with-alpha(0.32);
+                transform-rotation: App.clock * (25deg + 140deg * high-energy);
+            }
+            Path {
+                width: compact ? 380px : 580px;
+                height: self.width;
+                x: root.width - self.width * 0.68;
+                y: page-h - self.height * 0.68;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie7;
+                fill: Theme.primary.with-alpha(0.32);
+                transform-rotation: -App.clock * (12deg + 120deg * bass-energy);
+            }
+
+            VerticalLayout {
+                width: root.width;
+                height: page-h;
+                alignment: center;
+                spacing: 12px;
+                padding: 28px;
+                Text {
+                    text: "w pick?";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Theme.tertiary;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Favorite Genre";
+                    font-size: compact ? 20px : 24px;
+                    font-weight: 700;
+                    color: Theme.primary;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: App.collision-genre;
+                    font-size: compact ? 38px : 56px;
+                    font-weight: 800;
+                    color: Theme.on-surface;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // 5. Favorite Song: big centered M3E shape cycling through shapes & colors -> morphs into #1 Song Reveal
+        fav-screen := Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            property <[color]> spin-colors: [
+                #f3b8f0, #c2c9ff, #7ee2b8, #ffd166, #ff8fa3, #8ecae6, App.collision-top1-color
+            ];
+            property <color> cur-spin-col: App.collision-revealed
+                ? App.collision-top1-color
+                : spin-colors[mod(App.collision-roulette-step, spin-colors.length)];
+            background: @linear-gradient(155deg, cur-spin-col.with-alpha(0.34) 0%, Theme.surface 50%, cur-spin-col.with-alpha(0.30) 100%);
+            animate background { duration: 160ms; }
+
+            Path {
+                width: compact ? 360px : 540px;
+                height: self.width;
+                x: -self.width * 0.35;
+                y: -self.height * 0.35;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie9;
+                fill: parent.cur-spin-col.with-alpha(0.38);
+                animate fill { duration: 160ms; }
+            }
+            Path {
+                width: compact ? 360px : 540px;
+                height: self.width;
+                x: root.width - self.width * 0.65;
+                y: page-h - self.height * 0.65;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie12;
+                fill: parent.cur-spin-col.with-alpha(0.38);
+                animate fill { duration: 160ms; }
+            }
+
+            if !App.collision-revealed: VerticalLayout {
+                width: root.width;
+                height: page-h;
+                alignment: center;
+                spacing: 28px;
+                padding: 24px;
+                opacity: App.collision-morphing ? 0.0 : 1.0;
+                transform-scale: App.collision-morphing ? 1.25 : 1.0;
+                animate opacity { duration: 420ms; easing: Motion.emphasized; }
+                animate transform-scale { duration: 420ms; easing: Motion.emphasized; }
+                Text {
+                    text: "Favorite Song";
+                    font-size: compact ? 24px : 32px;
+                    font-weight: 800;
+                    color: Theme.on-surface;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: compact ? 200px : 250px;
+                        height: compact ? 200px : 250px;
+                        Path {
+                            width: parent.width;
+                            height: parent.height;
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            commands: mod(App.collision-roulette-step, 3) == 0 ? Shape.cookie7 : mod(App.collision-roulette-step, 3) == 1 ? Shape.cookie9 : Shape.cookie12;
+                            fill: fav-screen.cur-spin-col;
+                            transform-rotation: App.collision-roulette-step * 28deg;
+                            animate fill { duration: 110ms; }
+                            animate transform-rotation { duration: 140ms; easing: Motion.spatial; }
+                        }
+                        Ic {
+                            glyph: Icon.music-note;
+                            size: compact ? 64px : 80px;
+                            color: #111318;
+                        }
+                    }
+                }
+            }
+
+            if App.collision-revealed: VerticalLayout {
+                width: root.width;
+                height: page-h;
+                alignment: center;
+                spacing: 22px;
+                padding: 28px;
+                opacity: App.collision-revealed ? 1.0 : 0.0;
+                transform-scale: App.collision-revealed ? 1.0 : 0.80;
+                animate opacity { duration: 480ms; easing: Motion.emphasized; }
+                animate transform-scale { duration: 480ms; easing: Motion.spatial; }
+                Text {
+                    text: "Favorite Song";
+                    font-size: compact ? 22px : 28px;
+                    font-weight: 800;
+                    color: App.collision-top1-color;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: compact ? 196px : 240px;
+                        height: compact ? 196px : 240px;
+                        border-radius: self.width / 2;
+                        border-width: 3px;
+                        border-color: App.collision-top1-color;
+                        Cover {
+                            width: parent.width - 14px;
+                            height: parent.height - 14px;
+                            x: 7px;
+                            y: 7px;
+                            round: true;
+                            source: App.collision-top1-cover;
+                            fallback: Icon.music-note;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: "#1 - " + (App.collision-top1-title != "" ? App.collision-top1-title : "No plays yet");
+                        font-size: compact ? 22px : 30px;
+                        font-weight: 800;
+                        color: Theme.on-surface;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if App.collision-top1-artist != "": Text {
+                        text: App.collision-top1-artist;
+                        font-size: 15px;
+                        color: Theme.on-surface-variant;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // 6. Top 4 Songs Listened To (hovering any song switches backdrop/blob colors & plays that song)
+        top4-screen := Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            property <color> active-col: App.collision-top4-hover >= 0 && App.collision-top4-hover < App.collision-top4-colors.length
+                ? App.collision-top4-colors[App.collision-top4-hover]
+                : App.collision-top1-color;
+            background: @linear-gradient(155deg, active-col.with-alpha(0.32) 0%, Theme.surface 50%, active-col.with-alpha(0.28) 100%);
+            animate background { duration: 300ms; }
+
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: root.width - self.width * 0.6;
+                y: -self.height * 0.35;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie7;
+                fill: parent.active-col.with-alpha(0.38);
+                animate fill { duration: 300ms; }
+            }
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: -self.width * 0.35;
+                y: page-h - self.height * 0.65;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie9;
+                fill: parent.active-col.with-alpha(0.38);
+                animate fill { duration: 300ms; }
+            }
+
+            VerticalLayout {
+                width: root.width;
+                height: page-h;
+                alignment: center;
+                spacing: 18px;
+                padding: 24px;
+                Text {
+                    text: "Your Top 4 Songs";
+                    font-size: compact ? 24px : 32px;
+                    font-weight: 800;
+                    color: Theme.on-surface;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        width: min(root.width - 40px, 600px);
+                        spacing: 12px;
+                        for t[i] in App.collision-top4: Rectangle {
+                            height: (compact ? (86px - i * 6px) : (108px - i * 8px)) + 14px;
+                            border-radius: 18px;
+                            background: App.collision-top4-hover == i ? top4-screen.active-col.with-alpha(0.18) : transparent;
+                            animate background { duration: 200ms; }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                moved => {
+                                    if App.collision-top4-hover != i {
+                                        App.collision-top4-hover = i;
+                                        App.collision-top4-hovered(i);
+                                    }
+                                }
+                                clicked => {
+                                    App.collision-top4-hover = i;
+                                    App.collision-top4-hovered(i);
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 16px;
+                                Text {
+                                    width: 34px;
+                                    text: i + 1;
+                                    font-size: compact ? 24px : 30px;
+                                    font-weight: 800;
+                                    color: top4-screen.active-col;
+                                    vertical-alignment: center;
+                                }
+                                Cover {
+                                    width: compact ? (86px - i * 6px) : (108px - i * 8px);
+                                    height: compact ? (86px - i * 6px) : (108px - i * 8px);
+                                    y: 7px;
+                                    radius: 16px;
+                                    source: t.cover;
+                                    fallback: Icon.music-note;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+                                    Text {
+                                        text: t.title;
+                                        font-size: compact ? 17px : 21px;
+                                        font-weight: 700;
+                                        color: Theme.on-surface;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: t.artist;
+                                        font-size: compact ? 13px : 15px;
+                                        color: Theme.on-surface-variant;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. Outro: "Thats All!" + "Thanks For Coming!" (default app colors)
+        Rectangle {
+            width: root.width;
+            height: page-h;
+            clip: true;
+            background: @linear-gradient(155deg, Theme.tertiary-container.with-alpha(0.55) 0%, Theme.surface 50%, Theme.primary-container.with-alpha(0.55) 100%);
+
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: root.width - self.width * 0.6;
+                y: -self.height * 0.35;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie12;
+                fill: Theme.tertiary.with-alpha(0.30);
+            }
+            Path {
+                width: compact ? 340px : 520px;
+                height: self.width;
+                x: -self.width * 0.35;
+                y: page-h - self.height * 0.65;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                commands: Shape.cookie9;
+                fill: Theme.primary.with-alpha(0.30);
+            }
+
+            VerticalLayout {
+                width: root.width;
+                height: page-h;
+                padding: 28px;
+                alignment: center;
+                spacing: 14px;
+                Text {
+                    text: "Thats All!";
+                    font-size: compact ? 22px : 28px;
+                    font-weight: 700;
+                    color: Theme.primary;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Thanks For Coming!";
+                    font-size: compact ? 38px : 58px;
+                    font-weight: 800;
+                    color: Theme.on-surface;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    // Page snap dots on right edge
+    if !App.collision-preparing: VerticalLayout {
+        x: root.width - 22px;
+        y: (root.height - self.preferred-height) / 2;
+        spacing: 8px;
+        for p in [0, 1, 2, 3, 4, 5, 6]: Rectangle {
+            width: 8px;
+            height: App.collision-page == p ? 22px : 8px;
+            border-radius: 4px;
+            background: App.collision-page == p ? Theme.primary : Theme.on-surface-variant.with-alpha(0.45);
+            animate height { duration: 220ms; }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { go-page(p); }
+            }
+        }
+    }
+
+    IconButton {
+        x: root.width - 64px;
+        y: App.is-android ? 44px : 20px;
+        icon: Icon.close;
+        kind: "tonal";
+        size: 44px;
+        clicked => { App.close-collision(); }
+    }
+}
+
+component LastfmSheet inherits Rectangle {
+    background: #00000099;
+    TouchArea {
+        clicked => { App.lastfm-sheet-open = false; }
+    }
+    sheet-box := Rectangle {
+        width: min(460px, parent.width - 32px);
+        height: min(body.preferred-height, parent.height - 48px);
+        border-radius: 28px;
+        background: Theme.surface-container-high;
+        clip: true;
+        TouchArea { }
+        Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-height: body.preferred-height;
+            interactive: body.preferred-height > parent.height;
+            body := VerticalLayout {
+                width: sheet-box.width;
+                padding: 24px;
+                spacing: 12px;
+                Text {
+                    text: "Connect Last.fm";
+                    font-size: 24px;
+                    font-weight: 700;
+                    color: Theme.on-surface;
+                }
+                Text {
+                    text: "Create a Last.fm API account (any name, leave callback URL blank) and paste your 32-character API key and shared secret.";
+                    font-size: 13px;
+                    color: Theme.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: "Open Last.fm API";
+                        icon: Icon.open-in-new;
+                        kind: "tonal";
+                        h: 40px;
+                        clicked => { App.open-link("https://www.last.fm/api/account/create"); }
+                    }
+                }
+                kf := Field {
+                    rest: Theme.surface-container-highest;
+                    h: 48px;
+                    placeholder: "API key";
+                }
+                sf := Field {
+                    rest: Theme.surface-container-highest;
+                    h: 48px;
+                    placeholder: "Shared secret";
+                    accepted => { App.lastfm-save-keys(kf.text, sf.text); }
+                }
+                if App.lastfm-sheet-error != "": Text {
+                    text: App.lastfm-sheet-error;
+                    font-size: 13px;
+                    color: Theme.error;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "Cancel"; kind: "text"; h: 40px; clicked => { App.lastfm-sheet-open = false; } }
+                    Button {
+                        text: "Save & Connect";
+                        h: 40px;
+                        enabled: kf.text != "" && sf.text != "";
+                        clicked => { App.lastfm-save-keys(kf.text, sf.text); }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
-    title: "korimako";
-    icon: @image-url("../data/korimako.png");
+    title: "Asteroid";
+    icon: @image-url("../data/asteroid.png");
     preferred-width: 1360px;
     preferred-height: 860px;
-    min-width: 960px;
-    min-height: 640px;
+    min-width: 320px;
+    min-height: 480px;
     background: Theme.surface.with-alpha(App.glass ? 0.5 : 1);
     default-font-family: "Inter";
     default-font-size: 14px;
@@ -2296,7 +3443,11 @@ export component AppWindow inherits Window {
         animate opacity { duration: 800ms; }
     }
 
-    rail := Rectangle {
+    property <bool> compact: self.width < 640px;
+    property <length> top-inset: App.is-android ? 34px : 8px;
+    property <length> bottom-inset: App.is-android ? 24px : 8px;
+
+    if !compact: rail := Rectangle {
         x: 0;
         width: 96px;
         VerticalLayout {
@@ -2374,11 +3525,11 @@ export component AppWindow inherits Window {
     }
 
     content := Rectangle {
-        x: 96px;
-        y: 8px;
-        width: parent.width - 96px - 8px;
-        height: parent.height - 16px;
-        border-radius: 32px;
+        x: compact ? 0px : 96px;
+        y: compact ? top-inset : 8px;
+        width: compact ? parent.width : parent.width - 96px - 8px;
+        height: compact ? parent.height - top-inset - bottom-inset - 64px : parent.height - 16px;
+        border-radius: compact ? 0px : 32px;
         background: Theme.surface-container-low.with-alpha(App.glass ? 0.62 : 1);
         animate background { duration: 600ms; }
         clip: true;
@@ -2388,26 +3539,41 @@ export component AppWindow inherits Window {
         SettingsPage { index: 3; }
         DetailPage { index: 4; }
         mini := MiniPlayer {
-            x: 16px;
-            width: parent.width - 32px;
-            y: App.has-track ? parent.height - self.height - 16px : parent.height + 24px;
+            x: compact ? 10px : 16px;
+            width: parent.width - (compact ? 20px : 32px);
+            y: App.has-track ? parent.height - self.height - (compact ? 10px : 16px) : parent.height + 24px;
             animate y { duration: 600ms; easing: Motion.spatial; }
         }
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: App.toast-visible ? mini.y - self.height - 16px + (App.has-track ? 0 : -16px) : parent.height + 10px;
-            animate y { duration: 450ms; easing: Motion.spatial; }
-            width: min(tt.preferred-width + 48px, parent.width - 64px);
-            height: 52px;
-            border-radius: 16px;
-            background: Theme.inverse-surface;
-            tt := Text {
-                text: App.toast;
-                color: Theme.inverse-on-surface;
-                font-size: 14px;
-                overflow: elide;
-                width: parent.width - 48px;
-                horizontal-alignment: center;
+    }
+
+    if compact: Rectangle {
+        x: 0;
+        y: parent.height - bottom-inset - 64px;
+        width: parent.width;
+        height: 64px + bottom-inset;
+        background: Theme.surface-container;
+        HorizontalLayout {
+            height: 64px;
+            y: 0;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                NavItem { icon: Icon.home; label: "Home"; active: App.page == 0; clicked => { App.navigate(0); } }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                NavItem { icon: Icon.explore; label: "Search"; active: App.page == 1; clicked => { App.navigate(1); } }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                NavItem { icon: Icon.library-music; label: "Library"; active: App.page == 2; clicked => { App.navigate(2); } }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                NavItem { icon: Icon.settings; label: "Settings"; active: App.page == 3; clicked => { App.navigate(3); } }
             }
         }
     }
@@ -2420,7 +3586,59 @@ export component AppWindow inherits Window {
         width: root.width;
     }
 
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: App.blending && !App.toast-visible
+            ? (App.np-open ? (App.is-android ? 42px : 24px) : root.height - (compact ? 156px : 160px))
+            : root.height + 20px;
+        animate y { duration: 450ms; easing: Motion.spatial; }
+        width: min(bt.preferred-width + 64px, parent.width - 32px);
+        height: 44px;
+        border-radius: 22px;
+        background: Theme.primary-container;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 18px;
+            spacing: 8px;
+            Ic {
+                glyph: Icon.graphic-eq;
+                size: 18px;
+                color: Theme.on-primary-container;
+            }
+            bt := Text {
+                text: "AutoMix" + (App.transition-kind != "" ? (" (" + App.transition-kind + ")") : "") + " · " + App.blend-from + " → " + App.blend-to;
+                color: Theme.on-primary-container;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: App.toast-visible
+            ? (App.np-open ? (App.is-android ? 42px : 24px) : root.height - (compact ? 164px : 168px))
+            : root.height + 20px;
+        animate y { duration: 450ms; easing: Motion.spatial; }
+        width: min(tt.preferred-width + 48px, parent.width - 64px);
+        height: 52px;
+        border-radius: 16px;
+        background: Theme.inverse-surface;
+        tt := Text {
+            text: App.toast;
+            color: Theme.inverse-on-surface;
+            font-size: 14px;
+            overflow: elide;
+            width: parent.width - 48px;
+            horizontal-alignment: center;
+        }
+    }
+
     if App.menu-open: Menu { }
     if Accounts.sheet != 0: AccountSheet { }
+    if App.lastfm-sheet-open: LastfmSheet { }
     if App.dialog-open: Dialog { }
+    if App.data-consent-open: DataConsentDialog { }
+    if App.collision-open: AsteroidCollision { }
 }

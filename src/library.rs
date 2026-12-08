@@ -7,6 +7,48 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::model::{Artist, Card, Kind, Track};
 
+pub struct CollisionStats {
+    pub first_song: Option<Track>,
+    pub top_tracks: Vec<Track>,
+    pub minutes_year: u64,
+    pub top_genre: String,
+}
+
+fn infer_genre(tracks: &[Track]) -> String {
+    let rules: [(&str, &[&str]); 8] = [
+        ("Phonk / Funk", &["funk", "phonk", "montagem", "automotivo"]),
+        ("Lofi & Chill", &["lofi", "lo-fi", "chill", "beats", "study"]),
+        ("Hip-Hop & Rap", &["rap", "hip hop", "hip-hop", "drill", "trap"]),
+        ("Latin & Corridos", &["corrido", "banda", "reggaeton", "fuerza", "norte"]),
+        ("Electronic & Dance", &["remix", "edm", "house", "techno", "synth"]),
+        ("Rock & Alt", &["rock", "metal", "punk", "indie", "alt"]),
+        ("R&B & Soul", &["r&b", "soul", "slowed"]),
+        ("Pop", &["pop", "hits"]),
+    ];
+    let mut scores = [0usize; 8];
+    for t in tracks {
+        let hay = format!(
+            "{} {} {}",
+            t.title,
+            t.artist_line(),
+            t.album.as_ref().map(|a| a.0.as_str()).unwrap_or("")
+        )
+        .to_lowercase();
+        for (idx, (_, kws)) in rules.iter().enumerate() {
+            if kws.iter().any(|k| hay.contains(k)) {
+                scores[idx] += 1;
+            }
+        }
+    }
+    scores
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, s)| *s)
+        .filter(|(_, s)| **s > 0)
+        .map(|(i, _)| rules[i].0.to_string())
+        .unwrap_or_else(|| "Eclectic Mix".to_string())
+}
+
 pub struct Library {
     db: Mutex<Connection>,
     covers: PathBuf,
@@ -43,7 +85,8 @@ impl Library {
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS downloads (id TEXT PRIMARY KEY, path TEXT NOT NULL, size INTEGER NOT NULL, ts INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS skips (id TEXT NOT NULL, ts INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS imports (source TEXT PRIMARY KEY, pid INTEGER NOT NULL);",
+             CREATE TABLE IF NOT EXISTS imports (source TEXT PRIMARY KEY, pid INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS play_stats (id TEXT PRIMARY KEY, secs REAL NOT NULL DEFAULT 0, plays INTEGER NOT NULL DEFAULT 0);",
         )?;
         let covers = dir.join("covers");
         std::fs::create_dir_all(&covers)?;
@@ -144,6 +187,79 @@ impl Library {
             "SELECT t.json FROM (SELECT id, COUNT(*) c FROM history WHERE ts > ?2 GROUP BY id ORDER BY c DESC LIMIT ?1) h JOIN tracks t ON t.id = h.id ORDER BY h.c DESC",
             [limit, now() - 30 * 86400],
         )
+    }
+
+    pub fn record_listen(&self, id: &str, secs: f64) {
+        if secs <= 0.5 || id.is_empty() {
+            return;
+        }
+        let db = self.db.lock().unwrap();
+        let _ = db.execute(
+            "INSERT INTO play_stats (id, secs, plays) VALUES (?1, ?2, 1)
+             ON CONFLICT(id) DO UPDATE SET secs = secs + ?2, plays = plays + 1",
+            params![id, secs],
+        );
+    }
+
+    pub fn collision_stats(&self) -> CollisionStats {
+        let first = self
+            .tracks_query(
+                "SELECT t.json FROM history h JOIN tracks t ON t.id = h.id ORDER BY h.ts ASC LIMIT 1",
+                [],
+            )
+            .into_iter()
+            .next()
+            .or_else(|| self.liked().into_iter().last());
+
+        let mut top = self.tracks_query(
+            "SELECT t.json FROM play_stats p JOIN tracks t ON t.id = p.id ORDER BY p.secs DESC, p.plays DESC LIMIT 16",
+            [],
+        );
+        for t in self.tracks_query(
+            "SELECT t.json FROM (SELECT id, COUNT(*) c, MAX(ts) m FROM history GROUP BY id ORDER BY c DESC, m DESC LIMIT 16) h JOIN tracks t ON t.id = h.id ORDER BY h.c DESC, h.m DESC",
+            [],
+        ) {
+            if top.len() >= 16 {
+                break;
+            }
+            if !top.iter().any(|x| x.id == t.id) {
+                top.push(t);
+            }
+        }
+        for t in self.liked() {
+            if top.len() >= 16 {
+                break;
+            }
+            if !top.iter().any(|x| x.id == t.id) {
+                top.push(t);
+            }
+        }
+        if let Some(ref f) = first
+            && top.is_empty()
+        {
+            top.push(f.clone());
+        }
+
+        let tracked_secs: f64 = {
+            let db = self.db.lock().unwrap();
+            db.query_row("SELECT COALESCE(SUM(secs), 0.0) FROM play_stats", [], |r| {
+                r.get::<_, f64>(0)
+            })
+            .unwrap_or(0.0)
+        };
+        let minutes = if tracked_secs >= 60.0 {
+            (tracked_secs / 60.0).floor() as u64
+        } else {
+            0
+        };
+
+        let top_genre = infer_genre(&top);
+        CollisionStats {
+            first_song: first,
+            top_tracks: top,
+            minutes_year: minutes,
+            top_genre,
+        }
     }
 
     pub fn add_skip(&self, id: &str) {

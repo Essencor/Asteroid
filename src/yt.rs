@@ -15,6 +15,7 @@ use crate::model::{Artist, Card, Collection, Kind, Shelf, Track};
 
 pub struct Yt {
     rp: RustyPipe,
+    http: reqwest::Client,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,13 @@ pub struct Stream {
 }
 
 pub fn ytdlp_bin() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        return crate::tools::android_native_lib_dir()
+            .map(|d| d.join("libpython3_bin.so"))
+            .filter(|p| p.is_file());
+    }
+    #[cfg(not(target_os = "android"))]
     crate::tools::ytdlp()
 }
 
@@ -62,9 +70,32 @@ pub async fn ytdlp_stream(
     itag: Option<u32>,
     cookies: Option<&Path>,
 ) -> Result<Stream> {
-    let bin = ytdlp_bin().ok_or_else(|| anyhow!("yt-dlp is not installed"))?;
+    #[cfg(target_os = "android")]
+    let mut cmd = {
+        let lib_dir = crate::tools::android_native_lib_dir()
+            .ok_or_else(|| anyhow!("android native lib dir not found"))?;
+        let py = lib_dir.join("libpython3_bin.so");
+        if !py.is_file() {
+            return Err(anyhow!("bundled python not found at {}", py.display()));
+        }
+        let bin_dir = crate::tools::android_ensure_bundle()?;
+        let stdlib = bin_dir.join("python314.zip");
+        let cacert = bin_dir.join("cacert.pem");
+        let ytdlp = bin_dir.join("yt-dlp");
+        let mut c = tokio::process::Command::new(py);
+        c.arg(&ytdlp)
+            .arg("--no-cache-dir")
+            .env("PYTHONHOME", &stdlib)
+            .env("PYTHONPATH", &stdlib)
+            .env("SSL_CERT_FILE", &cacert);
+        c
+    };
+    #[cfg(not(target_os = "android"))]
+    let mut cmd = {
+        let bin = ytdlp_bin().ok_or_else(|| anyhow!("yt-dlp is not installed"))?;
+        tokio::process::Command::new(bin)
+    };
     let copy = cookies.map(temp_cookies).transpose()?;
-    let mut cmd = tokio::process::Command::new(bin);
     if let Some(c) = &copy {
         cmd.arg("--cookies").arg(&c.0);
     }
@@ -311,11 +342,12 @@ pub fn compact(n: u64) -> String {
 
 impl Yt {
     pub fn new(dir: &Path, proxy: Option<SocketAddr>) -> Result<Yt> {
+        let http = client_builder(proxy).build()?;
         let rp = RustyPipe::builder()
             .storage_dir(dir)
             .timeout(Duration::from_secs(20))
             .build_with_client(client_builder(proxy))?;
-        Ok(Yt { rp })
+        Ok(Yt { rp, http })
     }
 
     pub async fn search(&self, q: &str) -> Result<SearchAll> {
@@ -900,9 +932,32 @@ impl Yt {
     }
 
     pub async fn stream(&self, id: &str) -> Result<Stream> {
+        let http = self.http.clone();
+        let id_vr = id.to_string();
+        let prefer_mp4 = ytdlp_bin().is_none();
+        match android_vr_stream(&http, &id_vr, prefer_mp4).await {
+            Ok(Some(st)) => {
+                #[cfg(target_os = "android")]
+                crate::android_log(&format!("stream ct=AndroidVr mime={} size={}", st.mime, st.size));
+                return Ok(st);
+            }
+            Ok(None) => {
+                #[cfg(target_os = "android")]
+                crate::android_log("android_vr_stream returned None");
+            }
+            Err(e) => {
+                #[cfg(target_os = "android")]
+                crate::android_log(&format!("android_vr_stream err: {e}"));
+            }
+        }
         guarded(async move {
             let mut first: Option<anyhow::Error> = None;
-            for ct in [ClientType::Ios, ClientType::Tv] {
+            let clients: &[ClientType] = if cfg!(target_os = "android") && ytdlp_bin().is_some() {
+                &[ClientType::Tv, ClientType::DesktopMusic, ClientType::Desktop, ClientType::Mobile]
+            } else {
+                &[ClientType::Tv, ClientType::DesktopMusic, ClientType::Desktop, ClientType::Mobile, ClientType::Ios]
+            };
+            for &ct in clients {
                 match self.rp.query().player_from_client(id, ct).await {
                     Ok(p) => {
                         let best = p
@@ -912,16 +967,22 @@ impl Yt {
                             .max_by_key(|a| {
                                 (
                                     a.track.as_ref().map(|t| t.is_default).unwrap_or(true),
+                                    if prefer_mp4 { a.mime.contains("mp4") } else { true },
                                     a.bitrate,
                                 )
                             });
                         if let Some(a) = best {
+                            #[cfg(target_os = "android")]
+                            crate::android_log(&format!("stream ct={ct:?} mime={} size={}", a.mime, a.size));
                             return Ok(Stream {
                                 url: a.url.clone(),
                                 mime: a.mime.clone(),
                                 size: a.size,
                                 loudness: a.loudness_db,
-                                headers: vec![],
+                                headers: vec![(
+                                    "User-Agent".into(),
+                                    self.rp.query().user_agent(ct).into_owned(),
+                                )],
                                 source: Source::Ios,
                                 itag: a.itag,
                                 ready: 0,
@@ -929,6 +990,8 @@ impl Yt {
                         }
                     }
                     Err(e) => {
+                        #[cfg(target_os = "android")]
+                        crate::android_log(&format!("player_from_client {ct:?} err: {e}"));
                         if first.is_none() {
                             first = Some(anyhow!(e));
                         }
@@ -939,6 +1002,85 @@ impl Yt {
         })
         .await
     }
+}
+
+async fn android_vr_stream(
+    http: &reqwest::Client,
+    id: &str,
+    prefer_mp4: bool,
+) -> Result<Option<Stream>> {
+    const VR_UA: &str = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+    let body = serde_json::json!({
+        "videoId": id,
+        "contentCheckOk": true,
+        "racyCheckOk": true,
+        "context": {
+            "client": {
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.60.19",
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "androidSdkVersion": 32,
+                "osName": "Android",
+                "osVersion": "12L",
+                "hl": "en",
+                "gl": "US"
+            }
+        }
+    });
+    let resp = http
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header("User-Agent", VR_UA)
+        .header("X-YouTube-Client-Name", "28")
+        .header("X-YouTube-Client-Version", "1.60.19")
+        .json(&body)
+        .send()
+        .await?;
+    if !resp.status().is_success() {
+        #[cfg(target_os = "android")]
+        crate::android_log(&format!("android_vr http {}", resp.status()));
+        return Ok(None);
+    }
+    let v: serde_json::Value = resp.json().await?;
+    let Some(arr) = v["streamingData"]["adaptiveFormats"].as_array() else {
+        #[cfg(target_os = "android")]
+        crate::android_log(&format!(
+            "android_vr no formats: status={} reason={}",
+            v["playabilityStatus"]["status"],
+            v["playabilityStatus"]["reason"]
+        ));
+        return Ok(None);
+    };
+    let best = arr
+        .iter()
+        .filter_map(|f| {
+            let url = f["url"].as_str()?;
+            let mime = f["mimeType"].as_str()?;
+            if !mime.starts_with("audio/") {
+                return None;
+            }
+            let bitrate = f["bitrate"].as_u64().unwrap_or(0);
+            let size = f["contentLength"]
+                .as_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(0);
+            let itag = f["itag"].as_u64().unwrap_or(0) as u32;
+            let loudness = f["loudnessDb"].as_f64().map(|x| x as f32);
+            Some((url, mime, bitrate, size, itag, loudness))
+        })
+        .max_by_key(|(_, mime, bitrate, _, _, _)| {
+            (if prefer_mp4 { mime.contains("mp4") } else { true }, *bitrate)
+        });
+    Ok(best.map(|(url, mime, _, size, itag, loudness)| Stream {
+        url: url.to_string(),
+        mime: mime.to_string(),
+        size,
+        loudness,
+        headers: vec![("User-Agent".into(), VR_UA.to_string())],
+        source: Source::Ios,
+        itag,
+        ready: 0,
+    }))
 }
 
 async fn guard<T: Default>(f: impl std::future::Future<Output = T>) -> T {

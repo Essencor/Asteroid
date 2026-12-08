@@ -21,7 +21,11 @@ pub async fn serve(hub: Arc<Hub>) -> Result<SocketAddr> {
             };
             let hub = hub.clone();
             tokio::spawn(async move {
-                let _ = handle(s, hub).await;
+                if let Err(e) = handle(s, hub).await {
+                    #[cfg(target_os = "android")]
+                    crate::android_log(&format!("proxy err: {e:#}"));
+                    let _ = e;
+                }
             });
         }
     });
@@ -122,7 +126,11 @@ async fn chunk(
                         true
                     }
                 };
-                let n = hub.resolve(id, full, Some(st.itag)).await?;
+                let n = match hub.resolve(id, full, Some(st.itag)).await {
+                    Ok(n) => n,
+                    Err(_) if full => hub.resolve(id, false, None).await?,
+                    Err(e) => return Err(e),
+                };
                 if total > 0 && n.size > 0 && n.size != total {
                     return Err(anyhow!("YouTube switched to a different stream"));
                 }
@@ -172,6 +180,10 @@ async fn handle(mut s: TcpStream, hub: Arc<Hub>) -> Result<()> {
                 .await
             {
                 Ok(x) => x,
+                Err(_) if st.source == Source::Ios => match hub.resolve(&id, false, None).await {
+                    Ok(x) => x,
+                    Err(e) => return reply(&mut s, "502 Bad Gateway", &e.to_string()).await,
+                },
                 Err(e) => return reply(&mut s, "502 Bad Gateway", &e.to_string()).await,
             };
             match total_size(&hub, &st).await {
@@ -206,6 +218,24 @@ async fn handle(mut s: TcpStream, hub: Arc<Hub>) -> Result<()> {
     s.write_all(out.as_bytes()).await?;
     if method == "HEAD" {
         return Ok(());
+    }
+    if range.is_none() && st.source == Source::Ios {
+        let mut rq = hub.net().http.get(&st.url);
+        for (k, v) in &st.headers {
+            if !k.eq_ignore_ascii_case("range") && !k.eq_ignore_ascii_case("accept-encoding") {
+                rq = rq.header(k.as_str(), v.as_str());
+            }
+        }
+        let r = rq.send().await?;
+        if r.status().is_success() {
+            let mut body = r.bytes_stream();
+            while let Some(c) = body.next().await {
+                let c = c?;
+                s.write_all(&c).await?;
+            }
+            return Ok(());
+        }
+        return Err(anyhow!("upstream {}", r.status()));
     }
     let mut pos = start;
     while pos <= end {

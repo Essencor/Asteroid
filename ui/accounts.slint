@@ -135,7 +135,7 @@ export component AccountsCard inherits Card {
         SettingRow {
             icon: Accounts.spotify-state == 2 ? Icon.link : Icon.link-off;
             title: "Spotify";
-            text: Accounts.spotify-state == 2 ? "Logged in" : Accounts.spotify-state == 1 ? "Approve korimako in your browser, then come back here" : "Log in to import private playlists and Liked Songs";
+            text: Accounts.spotify-state == 2 ? "Logged in" : Accounts.spotify-state == 1 ? "Approve Asteroid in your browser, then come back here" : "Log in to import private playlists and Liked Songs";
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 8px;
@@ -162,20 +162,22 @@ export component AccountsCard inherits Card {
                 }
             }
         }
-        if Accounts.spotify-state == 1 && Accounts.spotify-url != "": HorizontalLayout {
-            padding-left: 62px;
+        if Accounts.spotify-state == 1 && Accounts.spotify-url != "": VerticalLayout {
+            padding-left: root.width < 460px ? 16px : 62px;
             padding-right: 16px;
             padding-bottom: 12px;
             spacing: 8px;
-            alignment: start;
             Text {
                 text: "Browser didn't open?";
                 font-size: 13px;
                 color: Theme.on-surface-variant;
-                vertical-alignment: center;
             }
-            Button { text: "Open link"; icon: Icon.open-in-new; kind: "tonal"; h: 36px; clicked => { Accounts.spotify-open-url(); } }
-            Button { text: "Copy link"; icon: Icon.content-copy; kind: "outlined"; h: 36px; clicked => { Accounts.spotify-copy-url(); } }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button { text: "Open link"; icon: Icon.open-in-new; kind: "tonal"; h: 36px; clicked => { Accounts.spotify-open-url(); } }
+                Button { text: "Copy link"; icon: Icon.content-copy; kind: "outlined"; h: 36px; clicked => { Accounts.spotify-copy-url(); } }
+            }
         }
         SettingRow {
             icon: Icon.playlist-add;
@@ -226,7 +228,7 @@ component SheetStatus inherits VerticalLayout {
 component GoogleSheet inherits VerticalLayout {
     spacing: 12px;
     Heading { text: "Sign in with Google"; }
-    Note { text: "Sign in to YouTube Music in the window that opens. korimako keeps only the youtube.com cookies it needs. Or pick a browser you are already signed in to, below."; }
+    Note { text: "Sign in to YouTube Music in the window that opens. Asteroid keeps only the youtube.com cookies it needs. Or pick a browser you are already signed in to, below."; }
     HorizontalLayout {
         alignment: start;
         Button { text: "Open Google sign-in"; icon: Icon.open-in-new; h: 40px; clicked => { Accounts.google-web(); } }
@@ -263,15 +265,27 @@ component GoogleSheet inherits VerticalLayout {
 }
 
 component SpotifySheet inherits VerticalLayout {
+    in property <bool> compact: false;
     spacing: 12px;
     Heading { text: "Log in to Spotify"; }
     Note { text: "Spotify only lets apps you register yourself read your library, and the app's owner needs Premium."; }
     Note { text: "1. Create an app in the Spotify dashboard and choose Web API.\n2. Add the redirect URI below.\n3. Under User Management, add your Spotify account.\n4. Paste the app's Client ID here."; }
-    HorizontalLayout {
+    if !compact: HorizontalLayout {
         alignment: start;
         spacing: 8px;
         Button { text: "Open dashboard"; icon: Icon.open-in-new; kind: "tonal"; h: 40px; clicked => { Accounts.spotify-dashboard(); } }
         Button { text: "Copy redirect URI"; icon: Icon.content-copy; kind: "outlined"; h: 40px; clicked => { Accounts.spotify-copy-redirect(); } }
+    }
+    if compact: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Open dashboard"; icon: Icon.open-in-new; kind: "tonal"; h: 40px; clicked => { Accounts.spotify-dashboard(); } }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Copy redirect URI"; icon: Icon.content-copy; kind: "outlined"; h: 40px; clicked => { Accounts.spotify-copy-redirect(); } }
+        }
     }
     Note { text: Accounts.spotify-redirect; }
     f := Field {
@@ -387,18 +401,26 @@ export component AccountSheet inherits Rectangle {
     TouchArea {
         clicked => { Accounts.close-sheet(); }
     }
-    Rectangle {
-        width: 520px;
-        height: body.preferred-height;
+    sheet-box := Rectangle {
+        width: min(520px, parent.width - 32px);
+        height: min(body.preferred-height, parent.height - 48px);
         border-radius: 28px;
         background: Theme.surface-container-high;
+        clip: true;
         TouchArea { }
-        body := VerticalLayout {
-            padding: 24px;
-            if Accounts.sheet == 1: GoogleSheet { }
-            if Accounts.sheet == 2: SpotifySheet { }
-            if Accounts.sheet == 3: LinkSheet { }
-            if Accounts.sheet == 4: PickSheet { list-height: root.height - 280px; }
+        Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-height: body.preferred-height;
+            interactive: body.preferred-height > parent.height;
+            body := VerticalLayout {
+                width: sheet-box.width;
+                padding: 24px;
+                if Accounts.sheet == 1: GoogleSheet { }
+                if Accounts.sheet == 2: SpotifySheet { compact: sheet-box.width < 420px; }
+                if Accounts.sheet == 3: LinkSheet { }
+                if Accounts.sheet == 4: PickSheet { list-height: root.height - 280px; }
+            }
         }
     }
 }

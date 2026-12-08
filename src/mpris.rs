@@ -31,11 +31,11 @@ impl Root {
     }
     #[zbus(property)]
     fn identity(&self) -> &str {
-        "Korimako"
+        "Asteroid"
     }
     #[zbus(property)]
     fn desktop_entry(&self) -> &str {
-        "korimako"
+        "asteroid"
     }
     #[zbus(property)]
     fn supported_uri_schemes(&self) -> Vec<String> {

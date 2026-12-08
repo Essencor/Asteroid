@@ -287,9 +287,9 @@ impl Login {
                 continue;
             };
             let page = if answer.is_ok() {
-                "You're logged in. Close this tab and go back to korimako."
+                "You're logged in. Close this tab and go back to Asteroid."
             } else {
-                "Spotify login didn't finish. Go back to korimako and try again."
+                "Spotify login didn't finish. Go back to Asteroid and try again."
             };
             let _ = respond(&mut s, "200 OK", page).await;
             return answer;
