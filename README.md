@@ -6,7 +6,7 @@
     </div>
 
 
-A music player for Linux and Android that streams from YouTube Music without an account, ads or tracking. Signing in is optional and only used to import your library. Based on [Korimako](https://github.com/Fiordland-Linux/korimako), a project from [Fiordland Linux](https://fiordlandlinux.org/).
+An opinionated music player for Linux and Android that streams from YouTube Music without an account, ads or tracking. Signing in is optional and only used to import your library. Based on [Korimako](https://github.com/Fiordland-Linux/korimako), a project from [Fiordland Linux](https://fiordlandlinux.org/).
 
 - Search songs, albums, artists and playlists, with a home page built from what you play
 - Import liked songs and playlists from YouTube Music or Spotify
