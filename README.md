@@ -17,6 +17,11 @@ An opinionated music player for Linux and Android that streams from YouTube Musi
 - Optional Cloudflare WARP tunnel inside the app, so YouTube only sees a Cloudflare address
 - Last.fm, Discord status, and MPRIS media keys on Linux
 
+## What Sets Us Apart From [Korimako](https://github.com/Fiordland-Linux/korimako)
+Unlike Korimako, we have more features!
+We have things like Asteroid Collision which is like Spotify Wrapped
+And a Android Version!
+
 ## Install
 
 ### Any distro: AppImage
