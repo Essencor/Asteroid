@@ -101,6 +101,9 @@ On Linux, your library, settings and downloads are in `~/.local/share/korimako`,
 
 ## License
 
-GPL-3.0. Asteroid is not affiliated with YouTube, Google or Spotify.
-
-<a href="https://fiordlandlinux.org"><img src="https://fiordlandlinux.org/assets/fiordland-88x31.gif" width="88" height="31" alt="Powered by Fiordland Linux"></a>
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0). Asteroid is not affiliated with YouTube, Google or Spotify.
+<p align="center">
+      <a href="https://fiordlandlinux.org"><img
+      src="https://fiordlandlinux.org/assets/fiordland-88x31.gif" width="88" height="31"
+      alt="Powered by Fiordland Linux"></a>
+    </p>
