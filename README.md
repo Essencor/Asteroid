@@ -26,7 +26,7 @@ And a Android Version!
 
 ### Any distro: AppImage
 
-Download `asteroid-x86_64.AppImage` from the [latest release](https://github.com/Fiordland-Linux/asteroid/releases/latest), then:
+Download `asteroid-x86_64.AppImage` from the [latest release](https://github.com/Essencor/Asteroid/releases), then:
 
 ```sh
 chmod +x asteroid-*-x86_64.AppImage
